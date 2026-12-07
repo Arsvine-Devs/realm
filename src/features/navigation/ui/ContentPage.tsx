@@ -47,7 +47,6 @@ type ResolvedDetail =
 
 export interface ContentPageProps {
   locale: Locale;
-  messages: Record<string, unknown>;
   blogPosts: BlogPostMeta[];
   webProjects: Project[];
   gameProjects: Project[];

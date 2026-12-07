@@ -11,7 +11,6 @@ import styles from '../../styles/PostAccessPage.module.scss';
 
 export interface AccessPageProps {
   locale: Locale;
-  messages: Record<string, unknown>;
   group: string;
   nextPath: string;
 }

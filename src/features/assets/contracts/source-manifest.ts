@@ -5,7 +5,6 @@ import portfolioSource from '@/features/portfolio/contracts/source-manifest.json
 import lifeSource from '@/features/life/contracts/source-manifest.json';
 import experienceSource from '@/features/experience/contracts/source-manifest.json';
 import friendLinkSource from '@/features/profile/contracts/friendLinks/source-manifest.json';
-import audioSource from '@/features/music/source-manifest.json';
 
 interface AssetSourceManifestItem {
   id: string;
@@ -32,14 +31,12 @@ assertUnique(portfolioSource, 'portfolio');
 assertUnique(lifeSource, 'life');
 assertUnique(experienceSource, 'experience');
 assertUnique(friendLinkSource, 'friend link');
-assertUnique(audioSource, 'audio');
 
 export const sourceManifests = {
   portfolio: portfolioSource,
   life: lifeSource,
   experience: experienceSource as ExperienceSourceManifestItem[],
   friendLinks: friendLinkSource,
-  audio: audioSource,
 };
 
 export function findSourceItem<T extends { id: string }>(items: T[], id: string): T {

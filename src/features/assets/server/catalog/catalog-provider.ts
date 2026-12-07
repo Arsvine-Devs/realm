@@ -1,12 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { cache } from 'react';
 import { readEnv } from '@/shared/config/env-provider';
-import { parseCatalogSection } from './catalog-validator';
+import { parseCatalogSection, type ValidatedCatalogSection } from './catalog-validator';
 
 const CATALOG_DIRECTORY = 'realm/catalog';
 const DEFAULT_WORKS_PAGE_SIZE = 12;
 
-type CatalogSectionName = 'home' | 'works' | 'collections' | 'links' | 'audio' | 'static-assets';
+const CATALOG_SECTIONS = ['home', 'works', 'collections', 'links', 'static-assets'] as const;
+type CatalogSectionName = (typeof CATALOG_SECTIONS)[number];
 type CatalogStatus = 'published' | 'draft' | 'hidden';
 
 interface CatalogImageRecord {
@@ -24,17 +26,6 @@ interface CatalogImageRecord {
   date?: string;
 }
 
-interface CatalogAudioRecord {
-  id: string;
-  status?: CatalogStatus;
-  title?: string;
-  artist?: string;
-  objectKey?: string;
-  order?: number;
-  date?: string;
-  duration?: number;
-}
-
 export interface PublicCatalogImageRecord {
   id: string;
   title: string;
@@ -47,16 +38,6 @@ export interface PublicCatalogImageRecord {
   collection?: string;
   order?: number;
   date?: string;
-}
-
-export interface PublicCatalogAudioRecord {
-  id: string;
-  title: string;
-  artist: string;
-  objectKey: string;
-  order?: number;
-  date?: string;
-  duration?: number;
 }
 
 export interface PublicCatalogStaticAsset {
@@ -76,15 +57,21 @@ interface CatalogCollectionsFile {
   items?: CatalogImageRecord[];
 }
 
-function readCatalogFile(key: string) {
+interface CatalogRelease {
+  root: string;
+  version: string;
+  sections: Map<CatalogSectionName, Promise<ValidatedCatalogSection>>;
+  staticAssets?: Promise<Record<string, PublicCatalogStaticAsset>>;
+}
+
+let activeRelease: CatalogRelease | undefined;
+
+// Every request observes the atomic pointer. Only immutable version files stay cached.
+const loadCurrentRelease = cache(async (): Promise<CatalogRelease> => {
   const root = readEnv('REALM_CATALOG_ROOT');
   if (!root || !path.isAbsolute(root)) {
     throw new Error('REALM_CATALOG_ROOT must name the absolute private media directory');
   }
-  return readFile(path.join(/* turbopackIgnore: true */ root, CATALOG_DIRECTORY, key), 'utf-8');
-}
-
-async function loadCurrentVersion() {
   const location = readEnv('REALM_CATALOG_POINTER');
   if (!location || !path.isAbsolute(location)) {
     throw new Error('REALM_CATALOG_POINTER must name the absolute current Catalog pointer');
@@ -95,25 +82,41 @@ async function loadCurrentVersion() {
   if (typeof pointer?.version !== 'string' || !/^\d{8}T\d{6}Z$/.test(pointer.version)) {
     throw new Error('Catalog current.json does not contain a valid version pointer');
   }
-  return pointer.version;
+  if (activeRelease?.root !== root || activeRelease.version !== pointer.version) {
+    activeRelease = { root, version: pointer.version, sections: new Map() };
+  }
+  return activeRelease;
+});
+
+function readReleaseSection(release: CatalogRelease, section: CatalogSectionName) {
+  const file = path.join(
+    /* turbopackIgnore: true */ release.root,
+    CATALOG_DIRECTORY,
+    'versions',
+    release.version,
+    `${section}.json`,
+  );
+  return readFile(file, 'utf-8').then((text) => parseCatalogSection(section, text));
 }
 
-async function loadSection(section: CatalogSectionName, version?: string) {
-  const current = version ?? (await loadCurrentVersion());
-  return parseCatalogSection(section, await readCatalogFile(`versions/${current}/${section}.json`));
+function loadReleaseSection(release: CatalogRelease, section: CatalogSectionName) {
+  const existing = release.sections.get(section);
+  if (existing) return existing;
+  const pending = readReleaseSection(release, section).catch((error: unknown) => {
+    release.sections.delete(section);
+    throw error;
+  });
+  release.sections.set(section, pending);
+  return pending;
+}
+
+async function loadSection(section: CatalogSectionName) {
+  return loadReleaseSection(await loadCurrentRelease(), section);
 }
 
 export async function checkCatalogReady() {
-  const version = await loadCurrentVersion();
-  const sections: CatalogSectionName[] = [
-    'home',
-    'works',
-    'collections',
-    'links',
-    'audio',
-    'static-assets',
-  ];
-  await Promise.all(sections.map((section) => loadSection(section, version)));
+  const release = await loadCurrentRelease();
+  await Promise.all(CATALOG_SECTIONS.map((section) => loadReleaseSection(release, section)));
 }
 
 function isPublished(status?: CatalogStatus) {
@@ -154,22 +157,6 @@ function toPublishedImageRecords(records: CatalogImageRecord[]): PublicCatalogIm
   return records
     .map(toPublicImageRecord)
     .filter((item): item is PublicCatalogImageRecord => !!item);
-}
-
-function toPublicAudioRecord(record: CatalogAudioRecord): PublicCatalogAudioRecord | null {
-  if (!isPublished(record.status) || !record.id || !record.objectKey) {
-    return null;
-  }
-
-  return {
-    id: record.id,
-    title: record.title || '',
-    artist: record.artist || '',
-    objectKey: record.objectKey,
-    order: record.order,
-    date: record.date,
-    duration: record.duration,
-  };
 }
 
 function normalizeImageSection(section: unknown) {
@@ -240,25 +227,8 @@ export async function getLinkAssets() {
   return sortByOrderDate(toPublishedImageRecords(normalizeImageSection(section)));
 }
 
-export async function getAudioAssets() {
-  const section = await loadSection('audio');
-  const items = Array.isArray(section)
-    ? (section as CatalogAudioRecord[])
-    : Array.isArray((section as { items?: CatalogAudioRecord[] })?.items)
-      ? (section as { items: CatalogAudioRecord[] }).items
-      : [];
-
-  return sortByOrderDate(
-    items.map(toPublicAudioRecord).filter((item): item is PublicCatalogAudioRecord => !!item),
-  );
-}
-
-export async function getStaticCatalogAssets(): Promise<Record<string, PublicCatalogStaticAsset>> {
-  if (!readEnv('REALM_CATALOG_ROOT')) {
-    return {};
-  }
-
-  const section = (await loadSection('static-assets')) as {
+async function loadStaticAssets(release: CatalogRelease) {
+  const section = (await loadReleaseSection(release, 'static-assets')) as {
     assets?: Record<string, CatalogImageRecord>;
   };
   const assets: Record<string, PublicCatalogStaticAsset> = {};
@@ -274,4 +244,16 @@ export async function getStaticCatalogAssets(): Promise<Record<string, PublicCat
     }
   }
   return assets;
+}
+
+const emptyStaticAssets = {};
+
+export async function getStaticCatalogAssets(): Promise<Record<string, PublicCatalogStaticAsset>> {
+  if (!readEnv('REALM_CATALOG_ROOT')) return emptyStaticAssets;
+  const release = await loadCurrentRelease();
+  release.staticAssets ??= loadStaticAssets(release).catch((error: unknown) => {
+    delete release.staticAssets;
+    throw error;
+  });
+  return release.staticAssets;
 }

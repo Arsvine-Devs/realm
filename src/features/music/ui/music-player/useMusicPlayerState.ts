@@ -2,8 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MusicTrack } from '@/features/music/contracts/musicTrack';
 import { MUSIC_PLAYER_STORAGE_KEY } from './constants';
 import { readPersistedPlayerStateFromStorage } from './persistence';
-import { buildManagedAssetUrl } from '@/shared/lib/media';
-import { useSiteAssets } from '@/features/assets/model/SiteAssetsProvider';
 
 interface UseMusicPlayerStateOptions {
   playlist: MusicTrack[];
@@ -11,24 +9,14 @@ interface UseMusicPlayerStateOptions {
 
 const PERSIST_INTERVAL_MS = 1_000;
 
-function getTrackSrc(track: MusicTrack, mediaBase: string) {
-  if (track.src) return track.src;
-  if (!track.objectKey) {
-    throw new Error(`Music track "${track.id}" is missing both objectKey and src`);
-  }
-  return buildManagedAssetUrl(track.objectKey, mediaBase);
-}
+function syncAudioSource(audio: HTMLAudioElement, url: string) {
+  if (audio.src === url) return;
 
-function syncAudioSource(audio: HTMLAudioElement, src: string) {
-  if (audio.src === new URL(src, window.location.origin).href) return false;
-
-  audio.src = src;
+  audio.src = url;
   audio.load();
-  return true;
 }
 
 export function useMusicPlayerState({ playlist }: UseMusicPlayerStateOptions) {
-  const { mediaBase } = useSiteAssets();
   const initialPersistedState = useMemo(() => {
     if (typeof window === 'undefined') return null;
     return readPersistedPlayerStateFromStorage(
@@ -171,7 +159,7 @@ export function useMusicPlayerState({ playlist }: UseMusicPlayerStateOptions) {
     const track = playlist[resolvedTrackIndex];
     if (!audio || !track || !hasUserInteractedRef.current) return;
 
-    syncAudioSource(audio, getTrackSrc(track, mediaBase));
+    syncAudioSource(audio, track.url);
     if (!desiredPlayingRef.current) return;
 
     const attempt = ++playAttemptRef.current;
@@ -182,7 +170,7 @@ export function useMusicPlayerState({ playlist }: UseMusicPlayerStateOptions) {
       setIsPlaying(false);
       persistPlayerState(true);
     });
-  }, [mediaBase, persistPlayerState, playRequest, playlist, resolvedTrackIndex]);
+  }, [persistPlayerState, playRequest, playlist, resolvedTrackIndex]);
 
   useEffect(() => {
     const audio = audioRef.current;

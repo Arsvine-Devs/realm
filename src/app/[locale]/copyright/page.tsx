@@ -19,6 +19,6 @@ export async function generateMetadata({
 
 export default async function Copyright({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = await params;
-  return <CopyrightPage locale={locale} messages={await loadMessages(locale)} />;
+  return <CopyrightPage locale={locale} />;
 }
 import type { Metadata } from 'next';

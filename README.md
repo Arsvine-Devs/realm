@@ -30,7 +30,7 @@ English: personal HUD-style portfolio and blog for Arsvine Zhu. Part of the Arsv
 - 带自适应性能能力的桌面 Three.js 氛围层。
 - 音乐播放器、自定义光标、剧透控件和可访问的响应式交互。
 - 运行时受 TOTP 保护的文章；未授权静态输出不包含 protected body。
-- 媒体位于站点 `/media/`，版本目录与当前发布指针由 VPS 文件系统管理。
+- 公开媒体由 `cdn.arsvine.com/media/` 提供，Realm 从 VPS 读取当前图片 Catalog。
 
 Blog 与 Tweet 的运行时内容统一来自 `content.arsvine.com` 的已发布 release。
 

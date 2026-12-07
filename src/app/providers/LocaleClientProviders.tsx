@@ -8,20 +8,16 @@ import type { ReactNode } from 'react';
 import { getMessages } from '@/app/i18n/client-messages';
 import { defaultLocale, getLocaleFromPath, htmlLangMap } from '@/app/i18n/config';
 import { AppNavigationRuntime } from '@/features/navigation/model/AppNavigationRuntime';
+import type { SiteImageUrls } from '@/features/assets/model/SiteAssetsProvider';
 import AppProviders from './AppProviders';
 import AppShell from '../shell/AppShell';
 
 interface LocaleClientProvidersProps {
   children: ReactNode;
-  assets: Record<string, string>;
-  mediaBase: string;
+  assets: SiteImageUrls;
 }
 
-export default function LocaleClientProviders({
-  children,
-  assets,
-  mediaBase,
-}: LocaleClientProvidersProps) {
+export default function LocaleClientProviders({ children, assets }: LocaleClientProvidersProps) {
   const pathname = usePathname();
   const locale = getLocaleFromPath(pathname) ?? defaultLocale;
   const messages = getMessages(locale);
@@ -39,7 +35,7 @@ export default function LocaleClientProviders({
       getMessageFallback={({ key }) => key}
     >
       <AppNavigationRuntime>
-        <AppProviders assets={assets} mediaBase={mediaBase}>
+        <AppProviders assets={assets}>
           <AppShell>{children}</AppShell>
         </AppProviders>
       </AppNavigationRuntime>

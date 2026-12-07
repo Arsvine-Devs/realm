@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { useReducedMotion } from '@/shared/hooks/useMediaQuery';
+import { useSiteImage } from '@/features/assets/model/SiteAssetsProvider';
 
 type LoadingTaskStatus = 'ready' | 'fallback';
 
@@ -12,7 +13,6 @@ interface LoadingTask {
 
 const MIN_DISPLAY_TIME = 1800;
 const TASK_TIMEOUT = 6000;
-const CRITICAL_IMAGE_URLS = ['/images/texture-noise.jpg', '/avatar_transparent.webp'];
 
 const withTimeout = <T>(promise: Promise<T>, timeoutMs: number): Promise<T | 'timeout'> => {
   return new Promise((resolve) => {
@@ -95,10 +95,12 @@ const loadImage = (url: string): Promise<LoadingTaskStatus> => {
   });
 };
 
-const waitForCriticalImages = async (): Promise<LoadingTaskStatus> => {
+const waitForCriticalImages = async (textureUrl: string): Promise<LoadingTaskStatus> => {
   if (typeof window === 'undefined') return 'ready';
 
-  const imageLoads = CRITICAL_IMAGE_URLS.map((url) => withTimeout(loadImage(url), TASK_TIMEOUT));
+  const imageLoads = [textureUrl, '/avatar_transparent.webp'].map((url) =>
+    withTimeout(loadImage(url), TASK_TIMEOUT),
+  );
   const results = await Promise.all(imageLoads);
   return results.every((result) => result === 'ready') ? 'ready' : 'fallback';
 };
@@ -109,6 +111,7 @@ export const useLoadingSystem = (startLogging: boolean = true) => {
   const [logLines, setLogLines] = useState<Array<{ id: number; text: string }>>([]);
   const [showSplitLines, setShowSplitLines] = useState(false);
   const reducedMotion = useReducedMotion();
+  const textureUrl = useSiteImage('decor/texture-noise');
 
   const startTimeRef = useRef<number | null>(null);
   const completedWeightRef = useRef(0);
@@ -179,7 +182,7 @@ export const useLoadingSystem = (startLogging: boolean = true) => {
         id: 'images',
         label: 'VISUAL ASSETS',
         weight: 35,
-        run: waitForCriticalImages,
+        run: () => waitForCriticalImages(textureUrl),
       },
       {
         id: 'interface',
@@ -188,7 +191,7 @@ export const useLoadingSystem = (startLogging: boolean = true) => {
         run: async () => 'ready',
       },
     ],
-    [],
+    [textureUrl],
   );
 
   useEffect(() => {

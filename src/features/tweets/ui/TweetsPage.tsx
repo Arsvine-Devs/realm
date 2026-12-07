@@ -7,7 +7,6 @@ import type { TweetMonthGroup } from '../model/types';
 
 export interface TweetsPageProps {
   locale: Locale;
-  messages: Record<string, unknown>;
   monthGroups: TweetMonthGroup[];
   totalMonths: number;
   monthBatchSize: number;

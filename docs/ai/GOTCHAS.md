@@ -31,7 +31,7 @@ Only active constraints belong here. Historical reasons are omitted unless they 
 
 ## Assets and dependencies
 
-- COS publishing uploads immutable objects and Catalog versions before switching pointers.
+- Media publication writes immutable files and Catalog versions before switching the private pointer.
 - `@react-three/fiber` and `cos-request` exact versions remain synchronized with their patches.
 - Fixed topology comes from `@arsvine/site-config` (synced from Platform `packages/`). Run `pnpm packages:check` after Platform site-config edits.
 - TypeScript stays on the 6.x line until `typescript-eslint` / `eslint-config-next` support TypeScript 7.

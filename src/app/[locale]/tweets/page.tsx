@@ -24,7 +24,6 @@ export async function generateMetadata({
 export default async function Tweets({ params }: { params: Promise<{ locale: Locale }> }) {
   await connection();
   const { locale } = await params;
-  const messages = await loadMessages(locale);
   let monthGroups: TweetsPageProps['monthGroups'] = [];
   let totalMonths = 0;
   let sourceUnavailable = false;
@@ -39,7 +38,6 @@ export default async function Tweets({ params }: { params: Promise<{ locale: Loc
   return (
     <TweetsPage
       locale={locale}
-      messages={messages}
       monthGroups={monthGroups}
       totalMonths={totalMonths}
       monthBatchSize={INITIAL_MONTH_BATCH_SIZE}

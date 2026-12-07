@@ -90,8 +90,8 @@ React 和 CSS 都消费能力属性，不枚举特定 tier。新增效果时先�
 
 desktop-only：
 
-- `RainMorimeEffect`：ambient WebGL。
-- `TesseractExperience`：interactive WebGL 与 physics。
+- `RainMorimeEffect`：用 WebGL2 绘制桌面全屏扫描线和噪声。切到后台时暂停。
+- `TesseractExperience`：桌面交互和物理模拟，启动充电时再加载 Three.js 和 Fiber。
 
 mobile 不加载完整 canvas，使用简化充电行为。
 
@@ -99,10 +99,10 @@ Context loss 通过共享 listener 捕获，阻止默认恢复风暴并通知能
 
 ## React Three Fiber Timer patch
 
-`@react-three/fiber` 精确固定为 `9.7.0`。`pnpm-workspace.yaml` 应用：
+`@react-three/fiber` 精确固定为 `9.8.2`。`pnpm-workspace.yaml` 应用：
 
 ```text
-patches/@react-three__fiber@9.7.0.patch
+patches/@react-three__fiber@9.8.2.patch
 ```
 
 补丁把 built dist 中的 `THREE.Clock` 替换为 `THREE.Timer` compatibility clock，使 Canvas 可安全切换 `frameloop`；详情页暂停 Tesseract 时使用 `frameloop="never"`，恢复后切回 `"always"`。

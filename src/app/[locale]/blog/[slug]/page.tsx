@@ -12,7 +12,6 @@ import {
   getProtectedPostPublicMeta,
   normalizeAccess,
 } from '@/features/blog/server/blog';
-import { loadMessages } from '@/app/i18n/data';
 import type { Locale } from '@/app/i18n/config';
 import { localizedMetadata } from '@/app/metadata';
 import { ContentServiceError } from '@/shared/lib/content/content-api';
@@ -56,10 +55,9 @@ export default async function BlogPost({
   try {
     const entry = await getBlogPostEntry(slug);
     if (!entry || (entry.access.mode === 'totp' && !entry.access.group)) notFound();
-    const [metaResult, allPosts, messages, availableContentLocales] = await Promise.all([
+    const [metaResult, allPosts, availableContentLocales] = await Promise.all([
       getPostMetaBySlugAndLocale(slug, locale),
       getAllPostsForLocale(locale),
-      loadMessages(locale),
       getAvailablePostContentLocales(slug),
     ]);
     const access = normalizeAccess(entry.access);
@@ -67,7 +65,6 @@ export default async function BlogPost({
       return (
         <BlogPostPage
           locale={locale}
-          messages={messages}
           meta={getProtectedPostPublicMeta(metaResult.meta)}
           bodyDocument={null}
           allPosts={allPosts}
@@ -85,7 +82,6 @@ export default async function BlogPost({
     return (
       <BlogPostPage
         locale={locale}
-        messages={messages}
         meta={post.meta}
         bodyDocument={{ markdown: post.content, assets: post.assets }}
         allPosts={allPosts}

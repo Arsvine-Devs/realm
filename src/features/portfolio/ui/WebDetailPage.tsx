@@ -38,9 +38,9 @@ interface SignalLink {
 
 export interface WebDetailPageProps {
   locale: Locale;
-  messages: Record<string, unknown>;
   project: Project;
-  webProjects: Project[];
+  previousProject: Pick<Project, 'id' | 'title'> | null;
+  nextProject: Pick<Project, 'id' | 'title'> | null;
   copyableTokens: CopyableToken[];
   translationStatus: TranslationStatus;
   actualLocale: Locale;
@@ -86,7 +86,8 @@ function buildSignalLinks(project: Project, tCommon: (key: string) => string) {
 export default function WebDetailPage({
   locale,
   project,
-  webProjects,
+  previousProject,
+  nextProject,
   copyableTokens,
   translationStatus,
   actualLocale,
@@ -97,7 +98,8 @@ export default function WebDetailPage({
       key={project.id}
       locale={locale}
       project={project}
-      webProjects={webProjects}
+      previousProject={previousProject}
+      nextProject={nextProject}
       copyableTokens={copyableTokens}
       translationStatus={translationStatus}
       actualLocale={actualLocale}
@@ -109,22 +111,19 @@ export default function WebDetailPage({
 function WebDetailContent({
   locale,
   project,
-  webProjects,
+  previousProject: prevProject,
+  nextProject,
   copyableTokens,
   translationStatus,
   actualLocale,
   originLocale,
-}: Omit<WebDetailPageProps, 'messages'>) {
+}: WebDetailPageProps) {
   const { isInverted } = useHudPower();
   const { navigateTo } = useTransition();
   const prefetchOnIntent = useNavigationIntentPrefetch();
   const tCommon = useTranslations('common');
   const tNav = useTranslations('nav');
   const tDetail = useTranslations('detail');
-
-  const currentIndex = webProjects.findIndex((entry) => entry.id === project.id);
-  const prevProject = currentIndex > 0 ? webProjects[currentIndex - 1] : null;
-  const nextProject = currentIndex < webProjects.length - 1 ? webProjects[currentIndex + 1] : null;
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const handleWrapperScroll = useLocaleStableScroll('detail.scroll-top', wrapperRef);

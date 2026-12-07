@@ -5,7 +5,6 @@ import sharp from 'sharp';
 
 import { toPosix } from './filesystem.mjs';
 
-const AUDIO_EXTENSIONS = new Set(['.mp3', '.m4a', '.aac', '.ogg', '.wav']);
 const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
 const MAX_DIMENSION = 30000;
 const MAX_OUTPUT_DIMENSION = 9999;
@@ -111,40 +110,6 @@ export async function processImageFile(filePath, relativePath, outRoot, manifest
     size: outputBuffer.length,
     warnings,
     processed,
-  };
-}
-
-export async function processAudioFile(filePath, relativePath, outRoot, manifestEntries) {
-  const warnings = [];
-  ensureFileNameRules(relativePath, warnings);
-
-  const buffer = await readFile(filePath);
-  const parsed = path.posix.parse(relativePath);
-  const ext = path.extname(relativePath).toLowerCase();
-  if (!AUDIO_EXTENSIONS.has(ext)) throw new Error(`Unsupported audio extension: ${relativePath}`);
-
-  const hash = shortHash(buffer);
-  const outRelativePath = path.posix.join(parsed.dir, `${parsed.name}.${hash}${parsed.ext}`);
-  const outPath = path.join(outRoot, ...outRelativePath.split('/'));
-  await mkdir(path.dirname(outPath), { recursive: true });
-  await writeFile(outPath, buffer);
-
-  manifestEntries.push({
-    originalLocalName: path.basename(filePath),
-    sourceLocalPath: toPosix(path.relative(process.cwd(), filePath)),
-    hash,
-    objectKey: outRelativePath,
-    size: buffer.length,
-    type: 'audio',
-    date: parsed.dir.split('/').slice(-3).join('-'),
-    warnings,
-  });
-
-  return {
-    sourceKey: toPosix(path.join('public-root', relativePath)),
-    objectKey: outRelativePath,
-    size: buffer.length,
-    warnings,
   };
 }
 

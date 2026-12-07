@@ -1,14 +1,3 @@
-// The root layout supplies the critical Dosis font faces.
-// 这里不再重复声明，否则浏览器会额外下载 /fonts/Dosis/Dosis-Light.ttf 浪费 60KB。
-// ZeldaFont 是自定义字体，CDN 没有，必须本地声明。
-@font-face {
-  font-family: 'ZeldaFont';
-  src: url('/fonts/ZELDA Free.otf') format('opentype');
-  font-weight: normal;
-  font-style: normal;
-  font-display: swap;
-}
-
 // ===== Variables =====
 .variables {
   --main-dark: #1a1a1a;

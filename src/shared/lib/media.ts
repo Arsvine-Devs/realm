@@ -72,4 +72,3 @@ export const cover = (key: string) => catalogAsset(`covers/${key}`);
 export const gallery = (key: string) => catalogAsset(`gallery/${key}`);
 export const post = (key: string) => catalogAsset(`posts/${key}`);
 export const avatar = (key: string) => catalogAsset(`avatar/${key}`);
-export const music = (key: string) => catalogAsset(`music/${key}`);

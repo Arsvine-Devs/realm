@@ -11,6 +11,15 @@ vi.mock('next-intl', () => ({
 
 vi.mock('@/features/hud/model/HudProvider', () => ({
   useHudPerformance: () => useAppMock(),
+  useHudTyping: () => ({
+    isFateTypingActive: false,
+    displayedFateText: '',
+    accessibleFateText: '',
+    isEnvParamsTyping: false,
+    displayedEnvParams: '',
+    envArtifactStage: 0,
+    envData: null,
+  }),
 }));
 
 vi.mock('@/shared/hooks/useMediaQuery', () => ({
@@ -38,18 +47,11 @@ function buildProps(overrides: Record<string, unknown> = {}) {
     navLinks: [],
     handleLeftNavLinkClick: vi.fn(),
     powerLevel: 67,
-    isFateTypingActive: false,
-    displayedFateText: '',
-    accessibleFateText: '',
-    isEnvParamsTyping: false,
-    displayedEnvParams: '',
-    envArtifactStage: 0,
     isInverted: false,
     isStandalone: false,
     isTesseractDragging: false,
     powerDisplayRef: { current: null },
     batteryIconRef: { current: null },
-    envData: null,
     ...overrides,
   } as const;
 }

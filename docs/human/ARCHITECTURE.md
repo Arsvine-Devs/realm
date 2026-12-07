@@ -26,7 +26,7 @@ flowchart LR
   APP --> API[Route Handlers]
   SC --> DATA[Bundled typed data]
   SC --> CONTENT[Published Content API]
-  SC --> CAT[Private COS Catalog]
+  SC --> CAT[Private Catalog mount]
   API --> CONTENT
   API --> CAT
   API --> REDIS[Upstash Redis optional]
@@ -35,7 +35,7 @@ flowchart LR
   HTML --> SHELL[Stable client shell]
   SHELL --> HUD[HUD and navigation providers]
   SHELL --> FEATURES[Feature UI]
-  FEATURES --> CDN[Public COS CDN]
+  FEATURES --> CDN[Public media CDN]
 ```
 
 ## 运行拓扑
@@ -130,25 +130,25 @@ Realm 从同环境 Content 读取已发布的文章、Markdown 语言版本及�
 
 Realm 运行时不包含 GitHub 内容读取器；已发布 Content service 是 Blog/Tweet 的唯一运行时来源。
 
-### COS Catalog
+### 图片 Catalog
 
-私有 versioned Catalog 把稳定 `catalogKey` 映射到公共 bucket 中不可变 hash object。server loader 在 SSG/ISR 时 hydrate 数据；public site manifest 只提供非敏感 shell 资产。
+私有 Catalog 把稳定的 `catalogKey` 映射到 CDN 上按内容哈希命名的文件。Realm 在服务端解析页面要显示的资产，并在首份 HTML 中提供装饰图的 CSS 地址。
 
 详见 [`CONTENT_AND_MDX.md`](./CONTENT_AND_MDX.md) 与 [`ASSETS.md`](./ASSETS.md)。
 
 ## API 边界
 
-| Route                                  | 责任                                        |
-| -------------------------------------- | ------------------------------------------- |
-| `/api/hitokoto`                        | timeout/cached 第三方文本代理               |
-| `/api/visitor-stats`                   | 生产主域名的去重访客统计                    |
-| `/api/grant-check`                     | 检查签名访问 Cookie                         |
-| `/api/protected-verify`                | 校验 TOTP、限流、设置 Cookie                |
-| `/api/post-variant`                    | 按 locale 返回 Markdown，私有文章校验访问组 |
-| `/api/post-asset/[slug]/[id]`          | 校验访问组并传输当前文章引用的私有附件      |
-| `/api/tweet-months`                    | 分页返回 tweet month group                  |
-| `/api/assets/{audio,home,links,works}` | 读取当前 Catalog section                    |
-| `/api/assets/collections/[slug]`       | 分页读取 collection                         |
+| Route                            | 责任                                        |
+| -------------------------------- | ------------------------------------------- |
+| `/api/hitokoto`                  | timeout/cached 第三方文本代理               |
+| `/api/visitor-stats`             | 生产主域名的去重访客统计                    |
+| `/api/grant-check`               | 检查签名访问 Cookie                         |
+| `/api/protected-verify`          | 校验 TOTP、限流、设置 Cookie                |
+| `/api/post-variant`              | 按 locale 返回 Markdown，私有文章校验访问组 |
+| `/api/post-asset/[slug]/[id]`    | 校验访问组并传输当前文章引用的私有附件      |
+| `/api/tweet-months`              | 分页返回 tweet month group                  |
+| `/api/assets/{home,links,works}` | 读取当前 Catalog section                    |
+| `/api/assets/collections/[slug]` | 分页读取 collection                         |
 
 Route 文件只适配 Web `Request` / `Response`；业务 handler 位于 feature/server。当前 route method 的权威列表见 [`docs/ai/API-REF.md`](../ai/API-REF.md)，未导出的方法由 Next.js 返回 `405`。
 

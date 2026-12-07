@@ -177,9 +177,16 @@ export async function recordVisitor(
     WITH current_day AS (
       SELECT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Shanghai')::date AS visit_date
     ),
+    already_counted AS (
+      SELECT 1
+      FROM arsvine_visitor_daily_visits
+      INNER JOIN current_day USING (visit_date)
+      WHERE visitor_key = $1
+    ),
     new_identity AS (
       INSERT INTO arsvine_visitor_identities (visitor_key, first_seen_at)
-      VALUES ($1, CURRENT_TIMESTAMP)
+      SELECT $1, CURRENT_TIMESTAMP
+      WHERE NOT EXISTS (SELECT 1 FROM already_counted)
       ON CONFLICT (visitor_key) DO NOTHING
       RETURNING visitor_key
     ),
@@ -187,6 +194,7 @@ export async function recordVisitor(
       INSERT INTO arsvine_visitor_daily_visits (visit_date, visitor_key)
       SELECT current_day.visit_date, $1
       FROM current_day
+      WHERE NOT EXISTS (SELECT 1 FROM already_counted)
       ON CONFLICT (visit_date, visitor_key) DO NOTHING
       RETURNING visit_date
     ),
@@ -194,7 +202,7 @@ export async function recordVisitor(
       UPDATE arsvine_visitor_totals
       SET total_visitors = total_visitors + (SELECT COUNT(*) FROM new_identity),
           updated_at = CURRENT_TIMESTAMP
-      WHERE id = TRUE
+      WHERE id = TRUE AND NOT EXISTS (SELECT 1 FROM already_counted)
       RETURNING total_visitors
     ),
     daily_update AS (
@@ -209,7 +217,7 @@ export async function recordVisitor(
       RETURNING visit_date, unique_visitors
     )
     SELECT
-      total_update.total_visitors,
+      COALESCE(total_update.total_visitors, arsvine_visitor_totals.total_visitors) AS total_visitors,
       COALESCE(
         daily_update.unique_visitors,
         (
@@ -219,9 +227,11 @@ export async function recordVisitor(
         ),
         0
       ) AS today_visitors
-    FROM total_update
+    FROM arsvine_visitor_totals
     CROSS JOIN current_day
+    LEFT JOIN total_update ON TRUE
     LEFT JOIN daily_update ON daily_update.visit_date = current_day.visit_date
+    WHERE arsvine_visitor_totals.id = TRUE
   `,
     [visitorKey],
   );

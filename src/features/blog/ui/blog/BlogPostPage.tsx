@@ -27,7 +27,6 @@ import { animateTitleCharacters } from '@/shared/lib/title-reveal';
 
 export interface BlogPostPageProps {
   locale: Locale;
-  messages: Record<string, unknown>;
   meta: BlogPostMeta;
   bodyDocument: MarkdownDocument | null;
   allPosts: BlogPostMeta[];
@@ -188,7 +187,7 @@ function BlogDetailContent({
   retryRequestedContentLocale,
 }: Omit<
   BlogPostPageProps,
-  'messages' | 'contentVariants' | 'access' | 'isProtected' | 'actualContentLocale' | 'bodyDocument'
+  'contentVariants' | 'access' | 'isProtected' | 'actualContentLocale' | 'bodyDocument'
 > & {
   bodyDocument: MarkdownDocument | null;
   viewState: BlogPostViewState;

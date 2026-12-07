@@ -83,7 +83,6 @@ describe('ContentPage detail closing', () => {
     const { container } = render(
       <ContentPage
         locale="en"
-        messages={{}}
         blogPosts={[]}
         webProjects={[]}
         gameProjects={[gameProject]}
@@ -114,7 +113,6 @@ describe('ContentPage detail closing', () => {
     const { unmount } = render(
       <ContentPage
         locale="en"
-        messages={{}}
         blogPosts={[]}
         webProjects={[]}
         gameProjects={[]}
@@ -153,7 +151,6 @@ describe('ContentPage detail closing', () => {
     render(
       <ContentPage
         locale="en"
-        messages={{}}
         blogPosts={[
           {
             slug: 'public-post',

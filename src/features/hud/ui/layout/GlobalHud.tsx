@@ -2,17 +2,18 @@ import { memo, useEffect, useRef } from 'react';
 import styles from '../../../../app/styles/Shell.module.scss';
 import { useResponsive } from '@/shared/hooks/useMediaQuery';
 import { siteConfig } from '@/shared/config/site';
+import { useHudStats } from '../../model/HudProvider';
 import LanguageSwitcher from '../../../navigation/ui/LanguageSwitcher';
 import type { Locale } from '@/shared/contracts/locale';
 
 interface GlobalHudProps {
-  currentTime: string;
   hudVisible: boolean;
   isGamePage?: boolean;
   locale: Locale;
 }
 
-function GlobalHud({ currentTime, hudVisible, isGamePage = false, locale }: GlobalHudProps) {
+function GlobalHud({ hudVisible, isGamePage = false, locale }: GlobalHudProps) {
+  const { currentTime } = useHudStats();
   const { isMobile } = useResponsive();
   const cursorXRef = useRef<HTMLSpanElement>(null);
   const cursorYRef = useRef<HTMLSpanElement>(null);

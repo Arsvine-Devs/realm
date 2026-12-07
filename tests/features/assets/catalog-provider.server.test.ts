@@ -1,9 +1,11 @@
+import { mkdtemp, mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  getAudioAssets,
   getCollectionAssets,
   getHomeAssets,
+  getStaticCatalogAssets,
   getWorksAssets,
 } from '@/features/assets/server/catalog/catalog-provider';
 
@@ -18,32 +20,44 @@ describe('catalog provider', () => {
 
   it('reports a missing current pointer without falling back to a different release', async () => {
     vi.stubEnv('REALM_CATALOG_POINTER', resolve('tests/fixtures/missing-pointer.json'));
-    await expect(getAudioAssets()).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(getHomeAssets()).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
-  it('returns only published audio records in stable order', async () => {
-    const items = await getAudioAssets();
+  it('shares immutable Catalog sections and observes the next atomic pointer switch', async () => {
+    const root = await mkdtemp(resolve(tmpdir(), 'realm-catalog-'));
+    const directory = resolve(root, 'realm/catalog');
+    const pointer = resolve(directory, 'current.json');
+    vi.stubEnv('REALM_CATALOG_ROOT', root);
+    vi.stubEnv('REALM_CATALOG_POINTER', pointer);
 
-    expect(items).toEqual([
-      {
-        id: 'track-one',
-        title: 'Track One',
-        artist: 'Artist One',
-        objectKey: 'realm/audio/2026/07/08/track-one.feedbead.m4a',
-        order: 1,
-        date: '2026-07-09',
-        duration: 111,
-      },
-      {
-        id: 'track-two',
-        title: 'Track Two',
-        artist: 'Artist Two',
-        objectKey: 'realm/audio/2026/07/08/track-two.deadbeef.m4a',
-        order: 2,
-        date: '2026-07-08',
-        duration: 222,
-      },
-    ]);
+    async function publish(version: string, objectKey: string) {
+      const versionDirectory = resolve(directory, 'versions', version);
+      await mkdir(versionDirectory, { recursive: true });
+      await writeFile(
+        resolve(versionDirectory, 'static-assets.json'),
+        JSON.stringify({ assets: { 'site/about-qr': { objectKey } } }),
+      );
+      const pendingPointer = resolve(directory, 'current.next.json');
+      await writeFile(pendingPointer, JSON.stringify({ version }));
+      await rename(pendingPointer, pointer);
+    }
+
+    try {
+      await publish('20260708T000000Z', 'realm/images/qr.first.webp');
+      const [first, simultaneous] = await Promise.all([
+        getStaticCatalogAssets(),
+        getStaticCatalogAssets(),
+      ]);
+      expect(simultaneous).toBe(first);
+      expect(await getStaticCatalogAssets()).toBe(first);
+
+      await publish('20260708T000001Z', 'realm/images/qr.second.webp');
+      expect((await getStaticCatalogAssets())['site/about-qr'].objectKey).toBe(
+        'realm/images/qr.second.webp',
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it('projects only published home images with object keys from an items envelope', async () => {

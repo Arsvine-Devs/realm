@@ -115,7 +115,7 @@ function WorksSection({
           }`}
         >
           <div className={styles.projectGrid}>
-            {activeProjects.map((project) => (
+            {activeProjects.map((project, index) => (
               <ProjectCard
                 key={project.id}
                 project={project}
@@ -123,6 +123,7 @@ function WorksSection({
                 onClick={handleWorkItemClick}
                 onNavigateIntent={handleWorkItemIntent}
                 isInverted={isInverted}
+                prioritizeImage={index === 0}
               />
             ))}
           </div>

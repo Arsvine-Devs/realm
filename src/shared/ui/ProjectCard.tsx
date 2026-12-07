@@ -25,6 +25,7 @@ interface ProjectCardProps<T extends ProjectCardItem> {
   onClick?: (project: T) => void;
   onNavigateIntent?: (project: T) => void;
   isInverted: boolean;
+  prioritizeImage?: boolean;
 }
 
 function ProjectCard<T extends ProjectCardItem>({
@@ -33,6 +34,7 @@ function ProjectCard<T extends ProjectCardItem>({
   onClick,
   onNavigateIntent,
   isInverted,
+  prioritizeImage = false,
 }: ProjectCardProps<T>) {
   const {
     title,
@@ -48,8 +50,7 @@ function ProjectCard<T extends ProjectCardItem>({
   } = project;
 
   const resolvedImageUrl = isInverted && invertedImageUrl ? invertedImageUrl : imageUrl;
-  const backgroundImageUrl = resolveRawAssetUrl(resolvedImageUrl);
-  const imageStyle = backgroundImageUrl ? { backgroundImage: `url(${backgroundImageUrl})` } : {};
+  const coverUrl = resolveRawAssetUrl(resolvedImageUrl);
 
   const externalCardHref = !href && !onClick ? getSafeExternalHref(link) : null;
   const visitHref = getSafeExternalHref(liveUrl) ?? externalCardHref;
@@ -122,7 +123,20 @@ function ProjectCard<T extends ProjectCardItem>({
             <span className={styles.confidentialLabel}>CONFIDENTIAL</span>
           </div>
         ) : (
-          <div className={styles.projectImagePlaceholder} style={imageStyle}>
+          <div className={styles.projectImagePlaceholder}>
+            {coverUrl && (
+              // Catalog images are served directly from the CDN.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                className={styles.projectCover}
+                src={coverUrl}
+                alt=""
+                draggable={false}
+                loading={prioritizeImage ? 'eager' : 'lazy'}
+                fetchPriority={prioritizeImage ? 'high' : undefined}
+                decoding="async"
+              />
+            )}
             <div className={styles.imageScanlineOverlay}></div>
           </div>
         )}

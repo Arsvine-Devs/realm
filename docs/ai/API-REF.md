@@ -17,17 +17,17 @@
 
 This table is the canonical maintained list of current route methods. Human architecture and operations documents may explain responsibility or procedure, but should link here instead of maintaining a second method registry.
 
-| Route                                  | Method | Responsibility                                     |
-| -------------------------------------- | ------ | -------------------------------------------------- |
-| `/api/hitokoto`                        | GET    | Return cached/timeout-safe third-party text        |
-| `/api/grant-check`                     | GET    | Read signed protected-post grant                   |
-| `/api/protected-verify`                | POST   | Verify TOTP, rate-limit, issue grant               |
-| `/api/post-variant`                    | GET    | Return an authorized Markdown variant              |
-| `/api/post-asset/[slug]/[id]`          | GET    | Stream an attachment after checking its post grant |
-| `/api/tweet-months`                    | GET    | Return paginated tweet month groups                |
-| `/api/visitor-stats`                   | POST   | Record canonical visitor and return counts         |
-| `/api/assets/{audio,home,links,works}` | GET    | Read public Catalog sections                       |
-| `/api/assets/collections/[slug]`       | GET    | Read paginated collection assets                   |
+| Route                            | Method | Responsibility                                     |
+| -------------------------------- | ------ | -------------------------------------------------- |
+| `/api/hitokoto`                  | GET    | Return cached/timeout-safe third-party text        |
+| `/api/grant-check`               | GET    | Read signed protected-post grant                   |
+| `/api/protected-verify`          | POST   | Verify TOTP, rate-limit, issue grant               |
+| `/api/post-variant`              | GET    | Return an authorized Markdown variant              |
+| `/api/post-asset/[slug]/[id]`    | GET    | Stream an attachment after checking its post grant |
+| `/api/tweet-months`              | GET    | Return paginated tweet month groups                |
+| `/api/visitor-stats`             | POST   | Record canonical visitor and return counts         |
+| `/api/assets/{home,links,works}` | GET    | Read public Catalog sections                       |
+| `/api/assets/collections/[slug]` | GET    | Read paginated collection assets                   |
 
 Route files adapt `Request`/`Response`; feature server modules own validation and domain work.
 
@@ -46,14 +46,7 @@ pnpm build
 
 ## Asset commands
 
-```bash
-pnpm assets:prepare-legacy -- --workspace path/to/workspace --date YYYY-MM-DD
-pnpm assets:build
-pnpm assets:publish -- --dry-run
-pnpm assets:publish -- --rollback YYYYMMDDTHHMMSSZ
-```
-
-Only `assets:publish` can perform remote COS writes. Credentials are process environment inputs and must not be persisted.
+See [Media and Catalog](../human/ASSETS.md) for the local build and publication commands.
 
 ## Configuration sources
 
