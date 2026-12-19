@@ -1,4 +1,4 @@
-FROM node:26.13.1-bookworm-slim AS build
+FROM node:26.15.1-bookworm-slim AS build
 
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
@@ -16,7 +16,7 @@ COPY . .
 
 RUN pnpm build
 
-FROM node:26.13.1-bookworm-slim AS runner
+FROM node:26.15.1-bookworm-slim AS runner
 
 ENV NODE_ENV=production
 ENV PORT=3000
