@@ -25,7 +25,7 @@ function collectMediaKeys(record, keys) {
 }
 
 const keys = new Set();
-for (const section of ['home', 'works', 'collections', 'links', 'audio', 'static-assets']) {
+for (const section of ['home', 'works', 'collections', 'links', 'static-assets']) {
   const catalog = JSON.parse(
     await readFile(join(privateSource, catalogRelative, `${section}.json`), 'utf8'),
   );
@@ -35,7 +35,7 @@ for (const key of keys) {
   const segments = key.split('/');
   const prefix = segments.slice(0, 2).join('/');
   if (
-    !['realm/images', 'realm/audio', 'shared/fonts'].includes(prefix) ||
+    !['realm/images', 'shared/fonts'].includes(prefix) ||
     segments.some(
       (segment) => !segment || segment === '.' || segment === '..' || segment.includes('\\'),
     )
@@ -83,7 +83,6 @@ async function copyRelease(source, target) {
 }
 
 await copyRelease(join(publicSource, 'realm', 'images'), join(publicRoot, 'realm', 'images'));
-await copyRelease(join(publicSource, 'realm', 'audio'), join(publicRoot, 'realm', 'audio'));
 await copyRelease(join(privateSource, catalogRelative), join(privateRoot, catalogRelative));
 
 const fonts = join('shared', 'fonts');

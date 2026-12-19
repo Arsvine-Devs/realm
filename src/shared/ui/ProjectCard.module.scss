@@ -111,12 +111,18 @@
   width: 100%;
   padding-top: 56.25%;
   background-color: var(--ark-primary);
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
   border: 1px solid var(--ark-border);
   position: relative;
   overflow: hidden;
+}
+
+.projectCover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
 }
 
 .imageScanlineOverlay {

@@ -16,8 +16,6 @@ import {
   useHudAnimation,
   useHudPerformance,
   useHudPower,
-  useHudStats,
-  useHudTyping,
 } from '../../features/hud/model/HudProvider';
 import { useLayoutAnchors } from '../../features/navigation/model/LayoutAnchorsContext';
 import { useTransition } from '../../features/navigation/model/TransitionProvider';
@@ -103,16 +101,6 @@ export default function MainLayout({ children }: MainLayoutProps) {
     powerLevel,
     deactivateTesseract,
   } = useHudPower();
-  const { currentTime } = useHudStats();
-  const {
-    isFateTypingActive,
-    displayedFateText,
-    accessibleFateText,
-    isEnvParamsTyping,
-    displayedEnvParams,
-    envData,
-    envArtifactStage,
-  } = useHudTyping();
   const { allowAmbientWebGL, allowInteractiveWebGL, allowCustomCursor } = useHudPerformance();
 
   // 当前 URL 的 locale，所有内部跳转都要带上前缀
@@ -275,7 +263,6 @@ export default function MainLayout({ children }: MainLayoutProps) {
       {mainVisible && (
         <>
           <GlobalHud
-            currentTime={currentTime}
             hudVisible={hudVisible || effectiveStandalone}
             isGamePage={false}
             locale={locale}
@@ -294,13 +281,6 @@ export default function MainLayout({ children }: MainLayoutProps) {
             navLinks={navLinks}
             handleLeftNavLinkClick={handleLeftNavLinkClick}
             powerLevel={powerLevel}
-            isFateTypingActive={isFateTypingActive}
-            displayedFateText={displayedFateText}
-            accessibleFateText={accessibleFateText}
-            isEnvParamsTyping={isEnvParamsTyping}
-            displayedEnvParams={displayedEnvParams}
-            envData={envData}
-            envArtifactStage={envArtifactStage}
             isInverted={isInverted}
             drawer={hasDrawer ? { id: drawerId, open: drawerOpen, close: closeDrawer } : undefined}
             isStandalone={effectiveStandalone}

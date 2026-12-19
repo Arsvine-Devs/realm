@@ -51,7 +51,7 @@ describe('MusicPlayer desktop auto-open', () => {
     responsiveMock.mockReturnValue({ isMobile: false });
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => new Response(JSON.stringify({ items: [] }), { status: 200 })),
+      vi.fn(async () => new Response(JSON.stringify({ tracks: [] }), { status: 200 })),
     );
   });
 

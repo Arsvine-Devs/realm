@@ -1,152 +1,157 @@
-import React, { useEffect, useRef } from 'react';
-import * as THREE from 'three';
+import { useEffect, useRef } from 'react';
 import { listenForWebglContextLoss } from '@/features/hud/model/webgl-context-loss';
 
-interface RainMorimeEffectProps {
-  onContextLost: () => void;
+const VERTEX_SHADER = `#version 300 es
+  out vec2 vUv;
+  void main() {
+    vUv = vec2(gl_VertexID == 1 ? 2.0 : 0.0, gl_VertexID == 2 ? 2.0 : 0.0);
+    gl_Position = vec4(vUv * 2.0 - 1.0, 0.0, 1.0);
+  }
+`;
+
+const FRAGMENT_SHADER = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform float time;
+  out vec4 color;
+
+  float rand(vec2 co) {
+    return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453);
+  }
+
+  void main() {
+    float scanline = sin(vUv.y * 800.0 + time * 0.5) * 0.5 + 0.5;
+    float noise = (rand(vUv + time * 0.01) - 0.5) * 0.15 * 0.1;
+    color = vec4(vec3(scanline * 0.6 * 0.05), clamp(scanline * 0.02 + noise * 0.05, 0.0, 0.1));
+  }
+`;
+
+function compileShader(gl: WebGL2RenderingContext, type: number, source: string) {
+  const shader = gl.createShader(type);
+  if (!shader) return null;
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return shader;
+  gl.deleteShader(shader);
+  return null;
 }
 
-const RainMorimeEffect = ({ onContextLost }: RainMorimeEffectProps) => {
-  const mountRef = useRef<HTMLDivElement>(null);
+function createRainRenderer(canvas: HTMLCanvasElement) {
+  const gl = canvas.getContext('webgl2', {
+    alpha: true,
+    antialias: false,
+    depth: false,
+    powerPreference: 'low-power',
+  });
+  if (!gl) return null;
+
+  const program = gl.createProgram();
+  if (!program) return null;
+  const vertex = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
+  const fragment = compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
+  if (vertex && fragment) {
+    gl.attachShader(program, vertex);
+    gl.attachShader(program, fragment);
+    gl.linkProgram(program);
+    gl.detachShader(program, vertex);
+    gl.detachShader(program, fragment);
+  }
+  gl.deleteShader(vertex);
+  gl.deleteShader(fragment);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    gl.deleteProgram(program);
+    return null;
+  }
+
+  const time = gl.getUniformLocation(program, 'time');
+  gl.useProgram(program);
+  gl.enable(gl.BLEND);
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+  return {
+    resize() {
+      const ratio = Math.min(window.devicePixelRatio, 2);
+      canvas.width = Math.floor(window.innerWidth * ratio);
+      canvas.height = Math.floor(window.innerHeight * ratio);
+      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    },
+    render(elapsed: number) {
+      gl.uniform1f(time, elapsed);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    },
+    dispose() {
+      gl.useProgram(null);
+      gl.deleteProgram(program);
+    },
+  };
+}
+
+export default function RainMorimeEffect({ onContextLost }: { onContextLost: () => void }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    if (!mountRef.current) return;
-    const currentMount = mountRef.current;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const renderer = createRainRenderer(canvas);
+    if (!renderer) return;
 
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({ alpha: true, powerPreference: 'low-power' });
-    } catch {
-      console.warn('RainMorimeEffect: WebGL context creation failed, skipping background effect');
-      return;
-    }
-
-    const scene = new THREE.Scene();
-    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    currentMount.appendChild(renderer.domElement);
-
-    const vertexShader = `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `;
-
-    const fragmentShader = `
-      varying vec2 vUv;
-      uniform float time;
-      uniform float scanlineIntensity;
-      uniform float glitchIntensity;
-      uniform float noiseIntensity;
-
-      float rand(vec2 co){
-          return fract(sin(dot(co.xy ,vec2(12.9898,78.233))) * 43758.5453);
-      }
-
-      void main() {
-        vec4 color = vec4(0.0, 0.0, 0.0, 0.0);
-        float scanline = sin(vUv.y * 800.0 + time * 0.5) * 0.5 + 0.5;
-        color.rgb += vec3(scanline * scanlineIntensity * 0.05);
-
-        float glitchOffset = (rand(vec2(time * 0.1, vUv.y * 0.2)) - 0.5) * 2.0 * glitchIntensity * 0.01;
-        float glitchTrigger = step(0.995, rand(vec2(time * 0.05)));
-        vec2 glitchUv = vUv + vec2(glitchOffset * glitchTrigger, 0.0);
-
-        float noise = (rand(vUv + time * 0.01) - 0.5) * noiseIntensity * 0.1;
-        color.a = clamp(scanline * 0.02 + noise * 0.05, 0.0, 0.1);
-
-        gl_FragColor = color;
-      }
-    `;
-
-    const uniforms = {
-      time: { value: 0.0 },
-      scanlineIntensity: { value: 0.6 },
-      glitchIntensity: { value: 0.2 },
-      noiseIntensity: { value: 0.15 },
-    };
-    const material = new THREE.ShaderMaterial({
-      uniforms,
-      vertexShader,
-      fragmentShader,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-    });
-
-    const geometry = new THREE.PlaneGeometry(2, 2);
-    const quad = new THREE.Mesh(geometry, material);
-    scene.add(quad);
-
-    const timer = new THREE.Timer();
-    timer.connect(document);
-    let rafId: number;
-    let paused = false;
+    let pendingFrame: number | null = null;
+    let lastFrame: number | null = null;
+    let elapsed = 0;
     let contextLost = false;
 
-    const animate = (timestamp?: number) => {
-      if (paused || contextLost) return;
-      rafId = requestAnimationFrame(animate);
-      timer.update(timestamp);
-      uniforms.time.value = timer.getElapsed();
-      renderer.render(scene, camera);
+    const render = (timestamp: number) => {
+      if (lastFrame !== null) elapsed += timestamp - lastFrame;
+      lastFrame = timestamp;
+      renderer.render(elapsed / 1000);
+      pendingFrame = window.requestAnimationFrame(render);
     };
-    animate();
 
-    const handleVisibility = () => {
-      if (document.hidden) {
-        paused = true;
-        cancelAnimationFrame(rafId);
-      } else {
-        paused = false;
-        if (!contextLost) animate();
+    const pause = () => {
+      if (pendingFrame !== null) window.cancelAnimationFrame(pendingFrame);
+      pendingFrame = null;
+      lastFrame = null;
+    };
+
+    const updateVisibility = () => {
+      if (document.hidden) pause();
+      else if (pendingFrame === null && !contextLost) {
+        pendingFrame = window.requestAnimationFrame(render);
       }
     };
-    document.addEventListener('visibilitychange', handleVisibility);
 
-    const canvas = renderer.domElement;
     const removeContextLossListener = listenForWebglContextLoss(canvas, () => {
       contextLost = true;
-      cancelAnimationFrame(rafId);
+      pause();
       onContextLost();
     });
-
-    const handleResize = () => {
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    };
-    window.addEventListener('resize', handleResize);
+    renderer.resize();
+    updateVisibility();
+    document.addEventListener('visibilitychange', updateVisibility);
+    window.addEventListener('resize', renderer.resize);
 
     return () => {
-      cancelAnimationFrame(rafId);
-      document.removeEventListener('visibilitychange', handleVisibility);
+      pause();
+      window.removeEventListener('resize', renderer.resize);
+      document.removeEventListener('visibilitychange', updateVisibility);
       removeContextLossListener();
-      window.removeEventListener('resize', handleResize);
-      if (currentMount && renderer.domElement && currentMount.contains(renderer.domElement)) {
-        currentMount.removeChild(renderer.domElement);
-      }
-      timer.dispose();
-      geometry.dispose();
-      material.dispose();
       renderer.dispose();
     };
   }, [onContextLost]);
 
-  // 组件容器样式 (固定定位，覆盖全屏，位于内容之后)
-  const style: React.CSSProperties = {
-    position: 'fixed',
-    top: 0,
-    left: 0,
-    width: '100%',
-    height: '100%',
-    zIndex: -1, // 确保在其他内容后面
-    pointerEvents: 'none', // 不响应鼠标事件
-  };
-
-  return <div ref={mountRef} style={style} />;
-};
-
-export default RainMorimeEffect;
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        width: '100%',
+        height: '100%',
+        zIndex: -1,
+        pointerEvents: 'none',
+      }}
+    />
+  );
+}

@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 import '@/app/styles/globals.scss';
 // Segment-level not-found CSS is part of every route resource graph. Consume
@@ -14,6 +14,10 @@ import { siteConfig, getSiteUrl } from '@/shared/config/site';
 import { buildDocumentBootstrapScript } from '@/shared/lib/document-bootstrap';
 import { buildManagedAssetUrl, getPublicMediaBase } from '@/shared/lib/media';
 import { getStaticCatalogAssets } from '@/features/assets/server/catalog/catalog-provider';
+import {
+  SHELL_DECORATION_PROPERTIES,
+  SITE_IMAGE_FALLBACKS,
+} from '@/features/assets/contracts/site-assets';
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -48,15 +52,35 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const locale = resolveLocale(requestHeaders.get(ROUTE_LOCALE_HEADER));
   const nonce = requestHeaders.get('x-arsvine-nonce') ?? undefined;
   const mediaBase = getPublicMediaBase();
-  const catalog = await getStaticCatalogAssets().catch(() => ({}));
-  const assets = Object.fromEntries(
-    Object.entries(catalog).map(([key, asset]) => [
-      key,
-      buildManagedAssetUrl(asset.objectKey, mediaBase),
-    ]),
+  const catalog = await getStaticCatalogAssets().catch(() => null);
+  const assetUrls = Object.fromEntries(
+    [
+      ...new Set([
+        ...Object.keys(SHELL_DECORATION_PROPERTIES),
+        ...Object.keys(SITE_IMAGE_FALLBACKS),
+      ]),
+    ].flatMap((key) => {
+      const asset = catalog?.[key];
+      return asset ? [[key, buildManagedAssetUrl(asset.objectKey, mediaBase)]] : [];
+    }),
   );
+  const assets = Object.fromEntries(
+    Object.keys(SITE_IMAGE_FALLBACKS)
+      .filter((key) => assetUrls[key])
+      .map((key) => [key, assetUrls[key]]),
+  );
+  const decorationStyles = Object.fromEntries(
+    Object.entries(SHELL_DECORATION_PROPERTIES)
+      .filter(([key]) => assetUrls[key])
+      .map(([key, property]) => [property, `url("${assetUrls[key]}")`]),
+  ) as CSSProperties;
   return (
-    <html lang={htmlLangMap[locale]} data-scroll-behavior="smooth" suppressHydrationWarning>
+    <html
+      lang={htmlLangMap[locale]}
+      data-scroll-behavior="smooth"
+      style={decorationStyles}
+      suppressHydrationWarning
+    >
       <head>
         <link
           href={buildManagedAssetUrl(siteConfig.fonts.firstPaintFontKey, mediaBase)}
@@ -77,9 +101,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <DeferredFontStyles
           href={buildManagedAssetUrl(siteConfig.fonts.extendedStylesheetKey, mediaBase)}
         />
-        <LocaleClientProviders assets={assets} mediaBase={mediaBase}>
-          {children}
-        </LocaleClientProviders>
+        <LocaleClientProviders assets={assets}>{children}</LocaleClientProviders>
       </body>
     </html>
   );

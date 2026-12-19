@@ -11,7 +11,7 @@ interface LazyImageProps {
 
 export default function LazyImage({ src, alt, className = '' }: LazyImageProps) {
   const url = resolveRawAssetUrl(src);
-  const dimensions = typeof src === 'object' && 'objectKey' in src ? src : undefined;
+  const dimensions = typeof src === 'object' && !('catalogKey' in src) ? src : undefined;
   return (
     <div className={`${styles.lazyImageContainer} ${className}`}>
       {url && (

@@ -10,7 +10,11 @@ import PlaylistPanel from './music-player/PlaylistPanel';
 import { useMusicPlayerState } from './music-player/useMusicPlayerState';
 import { useVinylDrag } from './music-player/useVinylDrag';
 import VinylDeck from './music-player/VinylDeck';
-import type { MusicTrack } from '@/features/music/contracts/musicTrack';
+import {
+  audioCatalogUrl,
+  readRealmPlaylist,
+  type MusicTrack,
+} from '@/features/music/contracts/musicTrack';
 import { useNavigationRuntime } from '@/features/navigation/model/NavigationRuntime';
 
 const commonLabelFallbacks: Record<
@@ -85,15 +89,14 @@ const MusicPlayer = ({ powerLevel }: { powerLevel: number }) => {
 
     async function loadPlaylist() {
       try {
-        const response = await fetch('/api/assets/audio', {
-          cache: 'no-store',
+        const response = await fetch(audioCatalogUrl, {
+          credentials: 'omit',
           signal: controller.signal,
         });
         if (!response.ok) {
-          throw new Error(`audio api ${response.status}`);
+          throw new Error(`audio catalog ${response.status}`);
         }
-        const data = (await response.json()) as { items?: MusicTrack[] };
-        setPlaylist(Array.isArray(data.items) ? data.items : []);
+        setPlaylist(readRealmPlaylist(await response.json()));
       } catch (error) {
         if ((error as Error).name === 'AbortError') {
           return;

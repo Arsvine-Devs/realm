@@ -1,7 +1,7 @@
 import { mkdir, readFile, stat, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { toPosix, walkFiles } from './lib/filesystem.mjs';
-import { copySharedAsset, processAudioFile, processImageFile } from './lib/media-transform.mjs';
+import { copySharedAsset, processImageFile } from './lib/media-transform.mjs';
 import { loadMetaSection, replaceSourceFields } from './lib/catalog-transform.mjs';
 import { writeFontStylesheets } from '../lib/font-stylesheets.mjs';
 
@@ -73,22 +73,13 @@ async function main() {
       continue;
     }
 
-    if (relativePath.startsWith('realm/audio/')) {
-      const audioResult = await processAudioFile(
-        filePath,
-        relativePath,
-        distPublicRoot,
-        manifestEntries,
-      );
-      assetMap.set(audioResult.sourceKey, audioResult);
-      continue;
+    if (relativePath.startsWith('shared/fonts/')) {
+      await copySharedAsset(filePath, relativePath, distPublicRoot);
     }
-
-    await copySharedAsset(filePath, relativePath, distPublicRoot);
   }
 
   const seenIds = new Set();
-  const sections = ['home', 'works', 'collections', 'links', 'audio'];
+  const sections = ['home', 'works', 'collections', 'links'];
   const transformedSections = {};
 
   for (const sectionName of sections) {

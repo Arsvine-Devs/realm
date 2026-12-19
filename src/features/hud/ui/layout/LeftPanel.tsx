@@ -3,8 +3,8 @@ import { Fragment, useLayoutEffect, useRef, type Ref } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import styles from '../../../../app/styles/Shell.module.scss';
-import { useHudPerformance } from '../../model/HudProvider';
-import { useSiteAssets } from '../../../assets/model/SiteAssetsProvider';
+import { useHudPerformance, useHudTyping } from '../../model/HudProvider';
+import { useSiteImage } from '../../../assets/model/SiteAssetsProvider';
 import ActivationLever from '../ActivationLever';
 import type { Locale } from '@/shared/contracts/locale';
 import type { EnvData } from '@/shared/contracts/environment';
@@ -31,19 +31,12 @@ interface LeftPanelProps {
   navLinks: readonly DrawerNavLink[];
   handleLeftNavLinkClick: (link: DrawerNavLink) => void;
   powerLevel: number;
-  isFateTypingActive: boolean;
-  displayedFateText: string;
-  accessibleFateText: string;
-  isEnvParamsTyping: boolean;
-  displayedEnvParams: string;
-  envArtifactStage?: 0 | 1 | 2 | 3 | 4;
   isInverted: boolean;
   drawer?: { id: string; open: boolean; close: () => void };
   isStandalone?: boolean;
   isTesseractDragging?: boolean;
   powerDisplayRef: Ref<HTMLDivElement>;
   batteryIconRef: Ref<HTMLDivElement>;
-  envData?: EnvData | null;
 }
 
 // --- 渐变装饰条颜色映射 ---
@@ -113,20 +106,22 @@ export default function LeftPanel({
   navLinks,
   handleLeftNavLinkClick,
   powerLevel,
-  isFateTypingActive,
-  displayedFateText,
-  accessibleFateText,
-  isEnvParamsTyping,
-  displayedEnvParams,
-  envArtifactStage = 0,
   isInverted,
   drawer,
   isStandalone = false,
   isTesseractDragging = false,
   powerDisplayRef,
   batteryIconRef,
-  envData = null as EnvData | null,
 }: LeftPanelProps) {
+  const {
+    isFateTypingActive,
+    displayedFateText,
+    accessibleFateText,
+    isEnvParamsTyping,
+    displayedEnvParams,
+    envData,
+    envArtifactStage,
+  } = useHudTyping();
   const tNav = useTranslations('mainNav');
   const tCommon = useTranslations('common');
   const tSite = useTranslations('pages.site');
@@ -136,7 +131,7 @@ export default function LeftPanel({
   const newsLabel = tSite('newsLabel');
   const newsMessage = tSite('newsMessage');
   const newsCursorLabel = tSite('newsCursor');
-  const { getSiteAssetUrl } = useSiteAssets();
+  const travellingLogo = useSiteImage('site/travelling');
   const chargeLeverLabel = isTesseractActivated ? 'CHARGING' : 'START CHARGE';
   const dischargeLeverLabel = isDischarging
     ? 'DISCHARGING'
@@ -311,7 +306,7 @@ export default function LeftPanel({
         >
           <img
             className={styles.travellingDesktopBadge}
-            src={getSiteAssetUrl('site/travelling', '/travel.svg')}
+            src={travellingLogo}
             alt=""
             draggable={false}
           />

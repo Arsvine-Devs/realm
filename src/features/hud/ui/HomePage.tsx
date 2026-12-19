@@ -9,7 +9,6 @@ import useNavigationIntentPrefetch from '@/features/navigation/model/useNavigati
 
 interface HomeProps {
   locale: Locale;
-  messages: Record<string, unknown>;
 }
 
 export default function Home({ locale }: HomeProps) {

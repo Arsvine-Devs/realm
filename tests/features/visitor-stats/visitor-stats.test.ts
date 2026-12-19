@@ -91,10 +91,11 @@ describe('visitor stats persistence query', () => {
     });
 
     const [query] = queryMock.mock.calls[0];
-    expect(query).toContain('VALUES ($1, CURRENT_TIMESTAMP)');
+    expect(query).toContain('SELECT $1, CURRENT_TIMESTAMP');
     expect(query).toContain('ON CONFLICT (visitor_key) DO NOTHING');
     expect(query).toContain('ON CONFLICT (visit_date, visitor_key) DO NOTHING');
     expect(query).toContain("AT TIME ZONE 'Asia/Shanghai'");
+    expect(query).toContain('WHERE id = TRUE AND NOT EXISTS (SELECT 1 FROM already_counted)');
   });
 });
 

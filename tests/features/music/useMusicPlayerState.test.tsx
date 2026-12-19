@@ -9,13 +9,13 @@ const playlist: MusicTrack[] = [
     id: 'track-one',
     title: 'Track One',
     artist: 'Artist One',
-    src: 'https://cdn.arsvine.com/music/track-one.m4a',
+    url: 'https://cdn.arsvine.com/media/track-one.m4a',
   },
   {
     id: 'track-two',
     title: 'Track Two',
     artist: 'Artist Two',
-    src: 'https://cdn.arsvine.com/music/track-two.m4a',
+    url: 'https://cdn.arsvine.com/media/track-two.m4a',
   },
 ];
 
@@ -84,7 +84,7 @@ describe('useMusicPlayerState audio loading', () => {
     fireEvent.click(screen.getByRole('button', { name: 'play' }));
 
     const audio = screen.getByTestId('audio') as HTMLAudioElement;
-    expect(audio.getAttribute('src')).toBe(playlist[0].src);
+    expect(audio.getAttribute('src')).toBe(playlist[0].url);
     expect(loadMock).toHaveBeenCalledTimes(1);
     expect(playMock).toHaveBeenCalledTimes(1);
   });
@@ -105,7 +105,7 @@ describe('useMusicPlayerState audio loading', () => {
     fireEvent.click(screen.getByRole('button', { name: 'track-two' }));
 
     const audio = screen.getByTestId('audio') as HTMLAudioElement;
-    expect(audio.getAttribute('src')).toBe(playlist[1].src);
+    expect(audio.getAttribute('src')).toBe(playlist[1].url);
     expect(loadMock).toHaveBeenCalledTimes(1);
     expect(playMock).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('current-track').textContent).toBe('Track Two');
@@ -127,7 +127,7 @@ describe('useMusicPlayerState audio loading', () => {
     fireEvent.click(screen.getByRole('button', { name: 'track-one' }));
 
     const audio = screen.getByTestId('audio') as HTMLAudioElement;
-    expect(audio.getAttribute('src')).toBe(playlist[0].src);
+    expect(audio.getAttribute('src')).toBe(playlist[0].url);
     expect(screen.getByTestId('current-track').textContent).toBe('Track One');
   });
 

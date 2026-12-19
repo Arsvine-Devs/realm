@@ -5,7 +5,6 @@ import {
   cover,
   gallery,
   isManagedMediaKey,
-  music,
   post,
 } from '@/shared/lib/media';
 
@@ -38,6 +37,5 @@ describe('media helpers', () => {
       catalogKey: 'posts/endfield-planner-screenshot-1.png',
     });
     expect(avatar('avatar-arning-1.webp')).toEqual({ catalogKey: 'avatar/avatar-arning-1.webp' });
-    expect(music('dont-be-so-serious.m4a')).toEqual({ catalogKey: 'music/dont-be-so-serious.m4a' });
   });
 });

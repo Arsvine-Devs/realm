@@ -6,7 +6,7 @@ import { siteConfig } from '@/shared/config/site';
 import { defaultLocale, isLocale } from '@/shared/contracts/locale';
 import { useTransition } from '../../navigation/model/TransitionProvider';
 import { useHudPerformance, useHudStats } from '../../hud/model/HudProvider';
-import { useSiteAssets } from '../../assets/model/SiteAssetsProvider';
+import { useSiteImage } from '../../assets/model/SiteAssetsProvider';
 import { useVisitorStats } from '@/features/visitor-stats/model/VisitorStatsProvider';
 import useVisitorLanguageCode from '@/shared/hooks/useVisitorLanguageCode';
 import { getVisitorLanguageLabel } from '../model/visitorLanguageLabel';
@@ -27,7 +27,7 @@ export default function AboutSection({ aboutSectionRef, aboutContentRef }: About
   const { runtime } = useHudStats();
   const { totalVisitors, todayVisitors } = useVisitorStats();
   const { allowDecorativeMotion } = useHudPerformance();
-  const { getSiteAssetUrl } = useSiteAssets();
+  const qrCode = useSiteImage('site/about-qr');
   const visitorLanguage = getVisitorLanguageLabel(useVisitorLanguageCode());
   const queryLocale = query.locale;
   const locale = isLocale(queryLocale) ? queryLocale : defaultLocale;
@@ -82,12 +82,7 @@ export default function AboutSection({ aboutSectionRef, aboutContentRef }: About
           </p>
         </div>
         <div className={styles.aboutImageContainer}>
-          <img
-            src={getSiteAssetUrl('site/about-qr', '/about-qr.svg')}
-            alt="Website QR Code"
-            className={styles.aboutImage}
-            draggable={false}
-          />
+          <img src={qrCode} alt="Website QR Code" className={styles.aboutImage} draggable={false} />
         </div>
       </div>
       <div className={styles.aboutNewImageWrapper} aria-hidden="true">

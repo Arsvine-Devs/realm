@@ -38,12 +38,5 @@ export default async function Access({
   const nextPath = typeof next === 'string' ? normalizeNextPath(next) : `/${locale}/content#blog`;
   const grant = (await cookies()).get(getAccessGrantCookieName())?.value;
   if (verifyAccessGrant(grant, group)) redirect(nextPath);
-  return (
-    <AccessPage
-      locale={locale}
-      messages={await loadMessages(locale)}
-      group={group}
-      nextPath={nextPath}
-    />
-  );
+  return <AccessPage locale={locale} group={group} nextPath={nextPath} />;
 }

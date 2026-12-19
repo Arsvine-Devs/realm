@@ -29,9 +29,9 @@ import type { LifeItem, TranslationStatus } from '../../../shared/types';
 
 export interface LifeDetailPageProps {
   locale: Locale;
-  messages: Record<string, unknown>;
   item: LifeItem;
-  allItems: LifeItem[];
+  previousItem: Pick<LifeItem, 'id' | 'title'> | null;
+  nextItem: Pick<LifeItem, 'id' | 'title'> | null;
   translationStatus: TranslationStatus;
   actualLocale: Locale;
   originLocale: Locale;
@@ -40,7 +40,8 @@ export interface LifeDetailPageProps {
 export default function LifeDetailPage({
   locale,
   item,
-  allItems,
+  previousItem,
+  nextItem,
   translationStatus,
   actualLocale,
   originLocale,
@@ -50,7 +51,8 @@ export default function LifeDetailPage({
       key={item.id}
       locale={locale}
       item={item}
-      allItems={allItems}
+      previousItem={previousItem}
+      nextItem={nextItem}
       translationStatus={translationStatus}
       actualLocale={actualLocale}
       originLocale={originLocale}
@@ -75,21 +77,18 @@ function handleGalleryKeyDown(
 function LifeDetailContent({
   locale,
   item,
-  allItems,
+  previousItem: prevItem,
+  nextItem,
   translationStatus,
   actualLocale,
   originLocale,
-}: Omit<LifeDetailPageProps, 'messages'>) {
+}: LifeDetailPageProps) {
   const { isInverted } = useHudPower();
   const { navigateTo } = useTransition();
   const prefetchOnIntent = useNavigationIntentPrefetch();
   const tCommon = useTranslations('common');
   const tNav = useTranslations('nav');
   const tDetail = useTranslations('detail');
-
-  const currentIndex = allItems.findIndex((entry) => entry.id === item.id);
-  const prevItem = currentIndex > 0 ? allItems[currentIndex - 1] : null;
-  const nextItem = currentIndex < allItems.length - 1 ? allItems[currentIndex + 1] : null;
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const handleWrapperScroll = useLocaleStableScroll('detail.scroll-top', wrapperRef);

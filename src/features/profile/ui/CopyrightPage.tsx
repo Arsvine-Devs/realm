@@ -13,7 +13,6 @@ const COPYRIGHT_YEAR = new Date().getFullYear();
 
 export interface CopyrightPageProps {
   locale: Locale;
-  messages: Record<string, unknown>;
 }
 
 export default function CopyrightPage({ locale }: CopyrightPageProps) {

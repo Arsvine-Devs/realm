@@ -29,7 +29,7 @@ describe('catalog validator', () => {
     expect(() =>
       parseCatalogSection('works', '[{"id":"one","objectKey":"a"},{"id":"one","objectKey":"b"}]'),
     ).toThrow(/duplicate id/);
-    expect(() => parseCatalogSection('audio', '[{"id":"track"}]')).toThrow(/missing objectKey/);
+    expect(() => parseCatalogSection('links', '[{"id":"avatar"}]')).toThrow(/missing objectKey/);
     expect(() =>
       parseCatalogSection('works', '[{"id":"one","objectKey":"a","tags":"web"}]'),
     ).toThrow(/tags must be an array/);

@@ -20,5 +20,5 @@ export async function generateMetadata({
 
 export default async function Home({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = await params;
-  return <HomePage locale={locale} messages={{}} />;
+  return <HomePage locale={locale} />;
 }

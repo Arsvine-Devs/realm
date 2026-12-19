@@ -2,9 +2,7 @@
 
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { compileMDX } from 'next-mdx-remote/rsc';
 import BlogPostPage from '@/features/blog/ui/blog/BlogPostPage';
-import MDXComponents from '@/features/blog/ui/mdx/MDXComponents';
 import {
   getAllPostsForLocale,
   getAvailablePostContentLocales,
@@ -14,7 +12,6 @@ import {
   getProtectedPostPublicMeta,
   normalizeAccess,
 } from '@/features/blog/server/blog';
-import { loadMessages } from '@/app/i18n/data';
 import type { Locale } from '@/app/i18n/config';
 import { localizedMetadata } from '@/app/metadata';
 import { ContentServiceError } from '@/shared/lib/content/content-api';
@@ -58,10 +55,9 @@ export default async function BlogPost({
   try {
     const entry = await getBlogPostEntry(slug);
     if (!entry || (entry.access.mode === 'totp' && !entry.access.group)) notFound();
-    const [metaResult, allPosts, messages, availableContentLocales] = await Promise.all([
+    const [metaResult, allPosts, availableContentLocales] = await Promise.all([
       getPostMetaBySlugAndLocale(slug, locale),
       getAllPostsForLocale(locale),
-      loadMessages(locale),
       getAvailablePostContentLocales(slug),
     ]);
     const access = normalizeAccess(entry.access);
@@ -69,9 +65,8 @@ export default async function BlogPost({
       return (
         <BlogPostPage
           locale={locale}
-          messages={messages}
           meta={getProtectedPostPublicMeta(metaResult.meta)}
-          mdxSource={null}
+          bodyDocument={null}
           allPosts={allPosts}
           translationStatus={metaResult.translationStatus}
           actualLocale={metaResult.actualLocale}
@@ -84,18 +79,11 @@ export default async function BlogPost({
       );
     }
     const post = await getPostBySlugAndLocale(slug, locale);
-    const { content: initialBody } = await compileMDX({
-      source: post.content,
-      components: MDXComponents,
-      options: { blockJS: true },
-    });
     return (
       <BlogPostPage
         locale={locale}
-        messages={messages}
         meta={post.meta}
-        mdxSource={null}
-        initialBody={initialBody}
+        bodyDocument={{ markdown: post.content, assets: post.assets }}
         allPosts={allPosts}
         translationStatus={post.translationStatus}
         actualLocale={post.actualLocale}

@@ -10,7 +10,6 @@ import type { FriendLink, ServiceCredit } from '../../../shared/types';
 
 export interface FriendsPageProps {
   locale: Locale;
-  messages: Record<string, unknown>;
   friends: FriendLink[];
   services?: { items: ServiceCredit[] };
   pageTitle: string;
@@ -39,7 +38,12 @@ export default function FriendsPage({
               data-cursor-label="VISIT"
             >
               <div className={styles.friendLinkAvatar}>
-                <img src={resolveRawAssetUrl(link.avatar)} alt={link.name} />
+                <img
+                  src={resolveRawAssetUrl(link.avatar) || undefined}
+                  alt={link.name}
+                  loading="lazy"
+                  decoding="async"
+                />
               </div>
               <div className={styles.friendLinkInfo}>
                 <h3>{link.name}</h3>
@@ -63,7 +67,12 @@ export default function FriendsPage({
                   data-cursor-label="VISIT"
                 >
                   <div className={styles.friendLinkAvatar}>
-                    <img src={resolveRawAssetUrl(svc.avatar)} alt={svc.name} />
+                    <img
+                      src={resolveRawAssetUrl(svc.avatar) || undefined}
+                      alt={svc.name}
+                      loading="lazy"
+                      decoding="async"
+                    />
                   </div>
                   <div className={styles.friendLinkInfo}>
                     <h3>{svc.name}</h3>

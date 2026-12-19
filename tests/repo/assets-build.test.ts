@@ -20,9 +20,6 @@ describe('assets build script', () => {
       path.join(workspaceRoot, 'public-root', 'realm', 'images', 'post', '2026', '07', '08'),
       { recursive: true },
     );
-    await mkdir(path.join(workspaceRoot, 'public-root', 'realm', 'audio', '2026', '07', '08'), {
-      recursive: true,
-    });
     await mkdir(path.join(workspaceRoot, '_meta', 'realm'), { recursive: true });
     await mkdir(fontWorkspace, { recursive: true });
     await writeFile(
@@ -44,16 +41,6 @@ describe('assets build script', () => {
       '08',
       'demo.png',
     );
-    const audioPath = path.join(
-      workspaceRoot,
-      'public-root',
-      'realm',
-      'audio',
-      '2026',
-      '07',
-      '08',
-      'demo-track.m4a',
-    );
 
     await sharp({
       create: {
@@ -65,7 +52,6 @@ describe('assets build script', () => {
     })
       .png()
       .toFile(imagePath);
-    await writeFile(audioPath, Buffer.from('demo-audio'));
 
     await writeFile(
       path.join(workspaceRoot, '_meta', 'realm', 'home.json'),
@@ -99,24 +85,6 @@ describe('assets build script', () => {
     await writeFile(
       path.join(workspaceRoot, '_meta', 'realm', 'links.json'),
       JSON.stringify([], null, 2),
-    );
-    await writeFile(
-      path.join(workspaceRoot, '_meta', 'realm', 'audio.json'),
-      JSON.stringify(
-        [
-          {
-            id: 'demo-track',
-            status: 'published',
-            title: 'Demo Track',
-            artist: 'Demo Artist',
-            source: 'public-root/realm/audio/2026/07/08/demo-track.m4a',
-            order: 1,
-            date: '2026-07-08',
-          },
-        ],
-        null,
-        2,
-      ),
     );
     await writeFile(
       path.join(workspaceRoot, '_meta', 'realm', 'legacy-asset-sources.json'),
@@ -164,13 +132,9 @@ describe('assets build script', () => {
       code: 'ENOENT',
     });
     const imageEntry = manifest.assets.find((entry) => entry.type === 'image');
-    const audioEntry = manifest.assets.find((entry) => entry.type === 'audio');
 
     expect(imageEntry?.objectKey).toMatch(
       /^realm\/images\/post\/2026\/07\/08\/demo\.[a-f0-9]{8}\.png$/,
-    );
-    expect(audioEntry?.objectKey).toMatch(
-      /^realm\/audio\/2026\/07\/08\/demo-track\.[a-f0-9]{8}\.m4a$/,
     );
 
     const current = { version: (JSON.parse(manifestRaw) as { version: string }).version };

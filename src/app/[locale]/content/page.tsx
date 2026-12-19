@@ -39,7 +39,6 @@ export default async function Content({ params }: { params: Promise<{ locale: Lo
   return (
     <ContentPage
       locale={locale}
-      messages={messages}
       blogPosts={blogPosts}
       webProjects={hydrateCatalogAssets(projects.webProjects, catalogAssets)}
       gameProjects={hydrateCatalogAssets(projects.gameProjects, catalogAssets)}

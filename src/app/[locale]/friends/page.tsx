@@ -30,7 +30,6 @@ export default async function Friends({ params }: { params: Promise<{ locale: Lo
   return (
     <FriendsPage
       locale={locale}
-      messages={messages}
       friends={hydrateCatalogAssets(loadFriendLinks(locale).friendLinksData, catalogAssets)}
       services={loadServices()}
       pageTitle={page.title ?? 'FRIENDS'}
