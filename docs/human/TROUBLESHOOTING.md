@@ -172,16 +172,16 @@ pnpm vitest run tests/features/blog/blog-protected-rsc-contract.test.ts
 
 ## 字体 CJK tofu 或 Firefox 不加载
 
-检查 response header：
+生产环境由 `catalog/static-assets.json` 中的 `fontsCriticalCss` / `fontsExtendedCss` / `fontsFirstPaint` 提供全局 CAS 地址（`https://cdn.arsvine.com/cas/<sha256>.css` 与 `.woff2`），未配置 Catalog 时回退到 `sharedFontUrl(...)`。检查页面 `<link>` 实际引用的样式表响应头：
 
 ```bash
-curl -I https://cdn.arsvine.com/media/shared/fonts/realm-fonts-critical.570a4ecb7a9d.css
+curl -I https://cdn.arsvine.com/cas/<critical-css-sha256>.css
 ```
 
 常见原因：
 
 - Content-Type 错误；
-- 样式表相对路径与公开字体文件不匹配；
+- 样式表中的 `@font-face` `url(...)` 未通过 `pnpm assets:build` 重写为绝对 CAS 地址或对应 `.woff2` 对象未同步到全局 CAS；
 - 把 Latin-only `--font-display` 用于 CJK 或 accented text；
 - 误认为 variable font 相同 URL 是重复文件并手工拆分。
 

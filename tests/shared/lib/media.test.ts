@@ -31,6 +31,16 @@ describe('media helpers', () => {
     const immutable = casUrl('b'.repeat(64), 'webp');
     expect(resolveRawAssetUrl({ url: immutable, alt: 'demo' })).toBe(immutable);
     expect(resolveRawAssetUrl(immutable)).toBe(immutable);
+    expect(
+      resolveRawAssetUrl({
+        objectKey: 'realm/images/works/demo.a1b2c3d4.webp',
+        url: immutable,
+        alt: 'catalog record with both objectKey and CAS url',
+      }),
+    ).toBe(immutable);
+    expect(resolveRawAssetUrl({ objectKey: 'realm/images/works/demo.a1b2c3d4.webp' })).toBe(
+      'https://cdn.arsvine.com/media/realm/images/works/demo.a1b2c3d4.webp',
+    );
     expect(sharedFontUrl('dosis/dosis-300-normal-002.woff2')).toBe(
       'https://cdn.arsvine.com/media/shared/fonts/dosis/dosis-300-normal-002.woff2',
     );

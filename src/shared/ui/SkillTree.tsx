@@ -58,7 +58,7 @@ export default function SkillTree({ categories, expanded }: SkillTreeProps) {
     return () => clearInterval(timer);
   }, [activeSkill]);
 
-  const branchOffsets = categories.reduce<number[]>((offsets, category, index) => {
+  const branchOffsets = categories.reduce<number[]>((offsets, _category, index) => {
     const previous = index === 0 ? 0 : offsets[index - 1] + 1 + categories[index - 1].skills.length;
     offsets.push(previous);
     return offsets;

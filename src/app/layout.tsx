@@ -11,7 +11,7 @@ import DocumentBootstrapScript from '@/app/providers/DocumentBootstrapScript';
 import DeferredFontStyles from '@/app/providers/DeferredFontStyles';
 import LocaleClientProviders from '@/app/providers/LocaleClientProviders';
 import { htmlLangMap, resolveLocale, ROUTE_LOCALE_HEADER } from '@/shared/contracts/locale';
-import { siteConfig, getSiteUrl } from '@/shared/config/site';
+import { resolveSiteFontUrls, siteConfig, getSiteUrl } from '@/shared/config/site';
 import { buildDocumentBootstrapScript } from '@/shared/lib/document-bootstrap';
 import { getStaticCatalogAssets } from '@/features/assets/server/catalog/catalog-provider';
 import {
@@ -52,6 +52,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const locale = resolveLocale(requestHeaders.get(ROUTE_LOCALE_HEADER));
   const nonce = requestHeaders.get('x-arsvine-nonce') ?? undefined;
   const catalog = await getStaticCatalogAssets().catch(() => null);
+  const fontUrls = resolveSiteFontUrls(catalog);
   const assetUrls = Object.fromEntries(
     [
       ...new Set([
@@ -83,14 +84,14 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <head>
         <link rel="stylesheet" href={SURFACE_STYLE_HREF} />
         <link
-          href={siteConfig.fonts.firstPaintFontUrl}
+          href={fontUrls.firstPaintFontUrl}
           rel="preload"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"
         />
         <link
-          href={siteConfig.fonts.criticalStylesheetUrl}
+          href={fontUrls.criticalStylesheetUrl}
           rel="stylesheet"
           crossOrigin="anonymous"
           referrerPolicy="strict-origin-when-cross-origin"
@@ -98,7 +99,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <DocumentBootstrapScript script={buildDocumentBootstrapScript()} nonce={nonce} />
       </head>
       <body>
-        <DeferredFontStyles href={siteConfig.fonts.extendedStylesheetUrl} />
+        <DeferredFontStyles href={fontUrls.extendedStylesheetUrl} />
         <LocaleClientProviders assets={assets}>{children}</LocaleClientProviders>
       </body>
     </html>

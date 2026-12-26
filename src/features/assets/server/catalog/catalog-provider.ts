@@ -103,6 +103,9 @@ async function readReleaseEntries(
   });
   const byPath = new Map<string, LogicalManifestEntry>();
   for (const entry of manifest.entries) {
+    if (byPath.has(entry.logicalPath)) {
+      throw new Error(`Duplicate manifest logicalPath: ${entry.logicalPath}`);
+    }
     byPath.set(entry.logicalPath, entry);
   }
   return byPath;
@@ -161,12 +164,37 @@ async function loadSectionWithEntries(section: CatalogSectionName) {
   return { data, entries };
 }
 
+function collectSectionObjectKeys(
+  section: CatalogSectionName,
+  data: ValidatedCatalogSection,
+): string[] {
+  if (section === 'static-assets') {
+    const assets = (data as { assets?: Record<string, CatalogImageRecord> }).assets ?? {};
+    return Object.values(assets).flatMap((record) => (record.objectKey ? [record.objectKey] : []));
+  }
+  if (section === 'collections') {
+    const normalized = data as CatalogCollectionsFile;
+    const items = Array.isArray(normalized.collections)
+      ? normalized.collections.flatMap((collection) => collection.items ?? [])
+      : (normalized.items ?? []);
+    return items.flatMap((record) => (record.objectKey ? [record.objectKey] : []));
+  }
+  return normalizeImageSection(data).flatMap((record) =>
+    record.objectKey ? [record.objectKey] : [],
+  );
+}
+
 export async function checkCatalogReady() {
   const release = await loadCurrentRelease();
-  await Promise.all([
+  const [entries, ...sections] = await Promise.all([
     loadReleaseEntries(release),
     ...CATALOG_SECTIONS.map((section) => loadReleaseSection(release, section)),
   ]);
+  for (const [index, section] of CATALOG_SECTIONS.entries()) {
+    for (const objectKey of collectSectionObjectKeys(section, sections[index])) {
+      resolvePublicCasUrl(entries, objectKey);
+    }
+  }
 }
 
 function isPublished(status?: CatalogStatus) {

@@ -398,4 +398,91 @@ describe('catalog provider (runtime CAS)', () => {
 
     await expect(getLinkAssets()).rejects.toThrow(/missing from manifest/i);
   });
+
+  it('rejects duplicate logicalPath entries in the runtime manifest', async () => {
+    const duplicate = buildDefaultRelease();
+    duplicate.revision = '20260708T000004Z';
+    duplicate.publicEntries.push({
+      ...duplicate.publicEntries[0],
+      sha256: digest('duplicate-override'),
+    });
+    runtime.setRelease(duplicate);
+
+    await expect(getHomeAssets()).rejects.toThrow(/duplicate.*logicalPath/i);
+    await expect(checkCatalogReady()).rejects.toThrow(/duplicate.*logicalPath/i);
+  });
+
+  it('fails checkCatalogReady when any section references a missing or private objectKey', async () => {
+    const dangling = buildDefaultRelease();
+    dangling.revision = '20260708T000005Z';
+    dangling.sections['static-assets'] = {
+      assets: {
+        fontsCriticalCss: { objectKey: 'shared/fonts/realm-fonts-critical.missing00000.css' },
+      },
+    };
+    runtime.setRelease(dangling);
+
+    await expect(checkCatalogReady()).rejects.toThrow(/missing from manifest/i);
+
+    const privateRef = buildDefaultRelease();
+    privateRef.revision = '20260708T000006Z';
+    privateRef.sections.works = [
+      {
+        id: 'work-private-ref',
+        status: 'published',
+        objectKey: 'catalog/home.json',
+      },
+    ];
+    runtime.setRelease(privateRef);
+
+    await expect(checkCatalogReady()).rejects.toThrow(/not public/i);
+  });
+
+  it('resolves CAS font stylesheets and first-paint font from static-assets', async () => {
+    const fontRelease = buildDefaultRelease();
+    fontRelease.revision = '20260708T000007Z';
+    const criticalKey = 'shared/fonts/realm-fonts-critical.abcdef123456.css';
+    const extendedKey = 'shared/fonts/realm-fonts-extended.fedcba654321.css';
+    const firstPaintKey = 'shared/fonts/dosis/dosis.woff2';
+    fontRelease.publicEntries.push(
+      {
+        logicalPath: criticalKey,
+        sha256: digest(criticalKey),
+        size: 512,
+        mime: 'text/css',
+        ext: 'css',
+        visibility: 'public',
+      },
+      {
+        logicalPath: extendedKey,
+        sha256: digest(extendedKey),
+        size: 2048,
+        mime: 'text/css',
+        ext: 'css',
+        visibility: 'public',
+      },
+      {
+        logicalPath: firstPaintKey,
+        sha256: digest(firstPaintKey),
+        size: 16384,
+        mime: 'font/woff2',
+        ext: 'woff2',
+        visibility: 'public',
+      },
+    );
+    fontRelease.sections['static-assets'] = {
+      assets: {
+        fontsCriticalCss: { objectKey: criticalKey },
+        fontsExtendedCss: { objectKey: extendedKey },
+        fontsFirstPaint: { objectKey: firstPaintKey },
+      },
+    };
+    runtime.setRelease(fontRelease);
+
+    await expect(checkCatalogReady()).resolves.toBeUndefined();
+    const staticAssets = await getStaticCatalogAssets();
+    expect(staticAssets.fontsCriticalCss.url).toBe(casUrl(digest(criticalKey), 'css'));
+    expect(staticAssets.fontsExtendedCss.url).toBe(casUrl(digest(extendedKey), 'css'));
+    expect(staticAssets.fontsFirstPaint.url).toBe(casUrl(digest(firstPaintKey), 'woff2'));
+  });
 });

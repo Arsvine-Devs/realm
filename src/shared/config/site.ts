@@ -134,4 +134,25 @@ export const siteConfig: SiteConfig = {
   },
 };
 
+export const SITE_FONT_ASSET_KEYS = {
+  criticalStylesheet: 'fontsCriticalCss',
+  extendedStylesheet: 'fontsExtendedCss',
+  firstPaintFont: 'fontsFirstPaint',
+} as const;
+
+export function resolveSiteFontUrls(
+  catalog?: Readonly<Record<string, { url: string }>> | null,
+): Pick<SiteFonts, 'criticalStylesheetUrl' | 'extendedStylesheetUrl' | 'firstPaintFontUrl'> {
+  return {
+    criticalStylesheetUrl:
+      catalog?.[SITE_FONT_ASSET_KEYS.criticalStylesheet]?.url ||
+      siteConfig.fonts.criticalStylesheetUrl,
+    extendedStylesheetUrl:
+      catalog?.[SITE_FONT_ASSET_KEYS.extendedStylesheet]?.url ||
+      siteConfig.fonts.extendedStylesheetUrl,
+    firstPaintFontUrl:
+      catalog?.[SITE_FONT_ASSET_KEYS.firstPaintFont]?.url || siteConfig.fonts.firstPaintFontUrl,
+  };
+}
+
 export const getSiteUrl = (): string => siteConfig.url;

@@ -1,51 +1,30 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { parseLogicalManifest } from '@arsvine/sdk/media';
+import { casUrl, parseLogicalManifest } from '@arsvine/sdk/media';
 import { toPosix, walkFiles } from './lib/filesystem.mjs';
 import { processImageFile } from './lib/media-transform.mjs';
 import { loadMetaSection, replaceSourceFields } from './lib/catalog-transform.mjs';
+import { parseArgs, rewriteFontCssUrls, writeCasObject } from './lib/cas-bundle.mjs';
 import { splitFontStylesheets } from '../lib/font-stylesheets.mjs';
 
 const DEFAULT_WORKSPACE = path.join(process.cwd(), 'media-workspace');
 const DEFAULT_DIST = path.join(process.cwd(), 'dist');
-const VALID_ENVS = new Set(['production', 'preview']);
 
-const FONT_MIME_BY_EXT = {
-  css: 'text/css',
-  otf: 'font/otf',
-  ttf: 'font/ttf',
-  woff: 'font/woff',
+const IGNORED_GENERATED_FONT_FILES = new Set(['shared/fonts/manifest.json']);
+const GENERATED_FONT_CSS_RE = /^shared\/fonts\/realm-fonts-[^/]+\.css$/;
+const ALLOWED_FONT_BINARY_MIME_BY_EXT = {
   woff2: 'font/woff2',
+  woff: 'font/woff',
+  ttf: 'font/ttf',
+  otf: 'font/otf',
 };
 
-function parseArgs(argv) {
-  const options = {
-    workspace: DEFAULT_WORKSPACE,
-    dist: DEFAULT_DIST,
-    env: 'production',
-  };
-
-  for (let index = 2; index < argv.length; index += 1) {
-    const arg = argv[index];
-    if (arg === '--workspace') {
-      options.workspace = path.resolve(argv[index + 1]);
-      index += 1;
-    } else if (arg === '--dist') {
-      options.dist = path.resolve(argv[index + 1]);
-      index += 1;
-    } else if (arg === '--env') {
-      options.env = argv[index + 1];
-      index += 1;
-    }
-  }
-
-  if (!VALID_ENVS.has(options.env)) {
-    throw new Error(`Invalid --env value: ${options.env} (expected production or preview)`);
-  }
-
-  return options;
-}
+const SITE_FONT_ASSET_KEYS = {
+  criticalStylesheet: 'fontsCriticalCss',
+  extendedStylesheet: 'fontsExtendedCss',
+  firstPaintFont: 'fontsFirstPaint',
+};
 
 function timestampRevision() {
   return new Date()
@@ -62,27 +41,11 @@ function collectReferencedObjectKeys(record, keys) {
   }
 }
 
-async function writeCasObject(objectsRoot, manifestEntries, buffer, descriptor) {
-  if (buffer.length === 0) {
-    throw new Error(`Refusing to emit empty CAS object: ${descriptor.logicalPath}`);
-  }
-  const sha256 = createHash('sha256').update(buffer).digest('hex');
-  const objectDir = path.join(objectsRoot, descriptor.visibility, sha256.slice(0, 2));
-  const objectPath = path.join(objectDir, sha256);
-  await mkdir(objectDir, { recursive: true });
-  await writeFile(objectPath, buffer);
-  manifestEntries.push({
-    logicalPath: descriptor.logicalPath,
-    sha256,
-    size: buffer.length,
-    mime: descriptor.mime,
-    ext: descriptor.ext,
-    visibility: descriptor.visibility,
-  });
-}
-
 async function main() {
-  const options = parseArgs(process.argv);
+  const options = parseArgs(process.argv, {
+    workspace: DEFAULT_WORKSPACE,
+    dist: DEFAULT_DIST,
+  });
   const workspaceRoot = options.workspace;
   const publicRoot = path.join(workspaceRoot, 'public-root');
   const metaRoot = path.join(workspaceRoot, '_meta', 'realm');
@@ -95,29 +58,18 @@ async function main() {
 
   const publicFiles = (await walkFiles(publicRoot)).sort();
   const assetMap = new Map();
+  const fontCasAssets = new Map();
   const manifestEntries = [];
+  const seenLogicalPaths = new Set();
   const publicPaths = new Set();
+  let googleFontsPath = null;
 
   for (const filePath of publicFiles) {
     const relativePath = toPosix(path.relative(publicRoot, filePath));
-    if (relativePath === 'shared/fonts/google-fonts.css') {
-      const layers = splitFontStylesheets(await readFile(filePath, 'utf8'));
-      for (const { filename, body } of layers) {
-        const logicalPath = `shared/fonts/${filename}`;
-        await writeCasObject(objectsRoot, manifestEntries, Buffer.from(body, 'utf8'), {
-          logicalPath,
-          visibility: 'public',
-          ext: 'css',
-          mime: 'text/css',
-        });
-        publicPaths.add(logicalPath);
-      }
-      continue;
-    }
 
     if (relativePath.startsWith('realm/images/')) {
       const imageResult = await processImageFile(filePath, relativePath);
-      await writeCasObject(objectsRoot, manifestEntries, imageResult.buffer, {
+      await writeCasObject(objectsRoot, manifestEntries, seenLogicalPaths, imageResult.buffer, {
         logicalPath: imageResult.objectKey,
         visibility: 'public',
         ext: imageResult.ext,
@@ -128,17 +80,73 @@ async function main() {
       continue;
     }
 
+    if (relativePath === 'shared/fonts/google-fonts.css') {
+      googleFontsPath = filePath;
+      continue;
+    }
+
     if (relativePath.startsWith('shared/fonts/')) {
+      if (
+        IGNORED_GENERATED_FONT_FILES.has(relativePath) ||
+        GENERATED_FONT_CSS_RE.test(relativePath)
+      ) {
+        continue;
+      }
       const ext = path.extname(relativePath).toLowerCase().replace(/^\./, '');
-      const mime = FONT_MIME_BY_EXT[ext] ?? 'application/octet-stream';
+      const mime = ALLOWED_FONT_BINARY_MIME_BY_EXT[ext];
+      if (!mime) {
+        throw new Error(`Unsupported font input under shared/fonts/: ${relativePath}`);
+      }
       const bytes = await readFile(filePath);
-      await writeCasObject(objectsRoot, manifestEntries, bytes, {
+      const entry = await writeCasObject(objectsRoot, manifestEntries, seenLogicalPaths, bytes, {
         logicalPath: relativePath,
         visibility: 'public',
         ext,
         mime,
       });
       publicPaths.add(relativePath);
+      fontCasAssets.set(relativePath, {
+        logicalPath: relativePath,
+        url: casUrl(entry.sha256, ext),
+        ext,
+      });
+    }
+  }
+
+  const generatedStaticAssets = {};
+  if (googleFontsPath) {
+    const layers = splitFontStylesheets(await readFile(googleFontsPath, 'utf8'));
+    for (const { layer, body } of layers) {
+      const rewritten = rewriteFontCssUrls(body, fontCasAssets);
+      const digest = createHash('sha256').update(rewritten.css).digest('hex').slice(0, 12);
+      const logicalPath = `shared/fonts/realm-fonts-${layer}.${digest}.css`;
+      await writeCasObject(
+        objectsRoot,
+        manifestEntries,
+        seenLogicalPaths,
+        Buffer.from(rewritten.css, 'utf8'),
+        {
+          logicalPath,
+          visibility: 'public',
+          ext: 'css',
+          mime: 'text/css',
+        },
+      );
+      publicPaths.add(logicalPath);
+      if (layer === 'critical') {
+        generatedStaticAssets[SITE_FONT_ASSET_KEYS.criticalStylesheet] = {
+          objectKey: logicalPath,
+        };
+        if (rewritten.firstPaintLogicalPath) {
+          generatedStaticAssets[SITE_FONT_ASSET_KEYS.firstPaintFont] = {
+            objectKey: rewritten.firstPaintLogicalPath,
+          };
+        }
+      } else if (layer === 'extended') {
+        generatedStaticAssets[SITE_FONT_ASSET_KEYS.extendedStylesheet] = {
+          objectKey: logicalPath,
+        };
+      }
     }
   }
 
@@ -170,6 +178,12 @@ async function main() {
   }
 
   transformedSections['static-assets'] ??= { assets: {} };
+  for (const [key, entry] of Object.entries(generatedStaticAssets)) {
+    if (key in transformedSections['static-assets'].assets) {
+      throw new Error(`Duplicate static asset key: ${key}`);
+    }
+    transformedSections['static-assets'].assets[key] = entry;
+  }
 
   const referencedKeys = new Set();
   for (const sectionValue of Object.values(transformedSections)) {
@@ -183,7 +197,7 @@ async function main() {
 
   for (const [sectionName, sectionValue] of Object.entries(transformedSections)) {
     const jsonBytes = Buffer.from(`${JSON.stringify(sectionValue, null, 2)}\n`, 'utf8');
-    await writeCasObject(objectsRoot, manifestEntries, jsonBytes, {
+    await writeCasObject(objectsRoot, manifestEntries, seenLogicalPaths, jsonBytes, {
       logicalPath: `catalog/${sectionName}.json`,
       visibility: 'private',
       ext: 'json',

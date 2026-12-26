@@ -27,7 +27,13 @@ function isManagedAssetReference(value: AssetReference): value is ManagedAssetRe
 }
 
 function isExternalAssetReference(value: AssetReference): value is ExternalAssetReference {
-  return typeof value === 'object' && !!value && 'url' in value;
+  return (
+    typeof value === 'object' &&
+    !!value &&
+    'url' in value &&
+    typeof value.url === 'string' &&
+    value.url.length > 0
+  );
 }
 
 export function isCatalogAssetReference(value: AssetReference): value is CatalogAssetReference {
@@ -59,8 +65,8 @@ export function resolveRawAssetUrl(asset: AssetReference | null | undefined) {
   if (typeof asset === 'string')
     return isAbsoluteUrl(asset) || asset.startsWith('/') ? asset : buildManagedAssetUrl(asset);
   if (isCatalogAssetReference(asset)) return '';
-  if (isManagedAssetReference(asset)) return buildManagedAssetUrl(asset.objectKey);
-  return isExternalAssetReference(asset) ? asset.url : '';
+  if (isExternalAssetReference(asset)) return asset.url;
+  return isManagedAssetReference(asset) ? buildManagedAssetUrl(asset.objectKey) : '';
 }
 
 export function resolveAssetAlt(asset: AssetReference | null | undefined, fallback = '') {

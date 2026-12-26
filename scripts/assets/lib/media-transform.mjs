@@ -66,7 +66,10 @@ export async function processImageFile(filePath, relativePath) {
   const gifFrames = metadata.pages || 1;
   const rawExt = path.extname(relativePath).toLowerCase();
   const ext = rawExt.replace(/^\./, '');
-  const mime = IMAGE_MIME_BY_EXT[ext] ?? 'application/octet-stream';
+  const mime = IMAGE_MIME_BY_EXT[ext];
+  if (!mime) {
+    throw new Error(`Unsupported image extension under realm/images/: ${relativePath}`);
+  }
   const parsed = path.posix.parse(relativePath);
 
   let outputBuffer = inputBuffer;
