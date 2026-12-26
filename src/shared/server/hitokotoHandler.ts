@@ -12,11 +12,21 @@ const RATE_LIMIT_WINDOW_MS = 600_000; // 10 min
 let cache: { text: string; expiresAt: number } | null = null;
 
 export default async function handler(request: Request) {
-  const limiter = await enforceRateLimit(
-    `hitokoto:${getClientAddress(request)}`,
-    RATE_LIMIT_MAX,
-    RATE_LIMIT_WINDOW_MS,
-  );
+  let limiter: Awaited<ReturnType<typeof enforceRateLimit>>;
+  try {
+    limiter = await enforceRateLimit(
+      `hitokoto:${getClientAddress(request)}`,
+      RATE_LIMIT_MAX,
+      RATE_LIMIT_WINDOW_MS,
+    );
+  } catch (error) {
+    console.error('[hitokoto] rate limit check failed:', error);
+    return jsonResponse(
+      { error: 'rate_limit_unavailable' },
+      { status: 503, headers: { 'Cache-Control': 'private, no-store' } },
+    );
+  }
+
   if (!limiter.ok) {
     return jsonResponse(
       { error: 'rate_limited' },
@@ -24,7 +34,7 @@ export default async function handler(request: Request) {
         status: 429,
         headers: {
           'Cache-Control': 'private, no-store',
-          'Retry-After': String(Math.ceil(limiter.retryAfterMs / 1000)),
+          'Retry-After': String(Math.max(1, Math.ceil(limiter.retryAfterMs / 1000))),
         },
       },
     );

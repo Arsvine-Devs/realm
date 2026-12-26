@@ -8,7 +8,7 @@ import { loadMessages } from '@/app/i18n/data';
 import type { Locale } from '@/app/i18n/config';
 import { localizedMetadata } from '@/app/metadata';
 
-const SAFE_GROUP_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+const SAFE_GROUP_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 export const dynamic = 'force-dynamic';
 export async function generateMetadata({

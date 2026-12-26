@@ -104,6 +104,19 @@ describe('/api/protected-verify', () => {
     expect(fakeRuntime.totp.verify).not.toHaveBeenCalled();
   });
 
+  it('returns 429 with Retry-After clamped to at least 1 when resetAt is in the past', async () => {
+    fakeRuntime.rateLimit.check.mockResolvedValueOnce({
+      allowed: false,
+      remaining: 0,
+      resetAt: Date.now() - 500,
+    });
+    const response = await handler(request({ group: 'friends', token: '123456' }));
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('Retry-After')).toBe('1');
+    expect(fakeRuntime.totp.verify).not.toHaveBeenCalled();
+  });
+
   it('returns 401 when runtime.totp.verify reports valid: false', async () => {
     fakeRuntime.totp.verify.mockResolvedValueOnce({ valid: false });
     const response = await handler(request({ group: 'friends', token: '000000' }));

@@ -98,4 +98,37 @@ describe('/api/hitokoto', () => {
 
     expect(enforceRateLimitMock).toHaveBeenCalledWith('hitokoto:unknown', 30, 600_000);
   });
+
+  it('clamps Retry-After to at least 1 second when retryAfterMs is 0', async () => {
+    enforceRateLimitMock.mockResolvedValue({ ok: false, remaining: 0, retryAfterMs: 0 });
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await handler(request({ 'X-Forwarded-For': '203.0.113.25' }));
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('Retry-After')).toBe('1');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('returns 503 JSON with private no-store when enforceRateLimit rejects', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    enforceRateLimitMock.mockRejectedValue(
+      new Error('Runtime gateway POST /v1/ratelimit/check failed: 503'),
+    );
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      const response = await handler(request({ 'X-Forwarded-For': '203.0.113.25' }));
+
+      expect(response.status).toBe(503);
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+      expect(await response.json()).toEqual({ error: 'rate_limit_unavailable' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
 });

@@ -43,7 +43,10 @@ export default async function handler(request: Request) {
       },
       {
         status: 429,
-        headers: { ...headers, 'Retry-After': String(Math.ceil(limiter.retryAfterMs / 1000)) },
+        headers: {
+          ...headers,
+          'Retry-After': String(Math.max(1, Math.ceil(limiter.retryAfterMs / 1000))),
+        },
       },
     );
   }
