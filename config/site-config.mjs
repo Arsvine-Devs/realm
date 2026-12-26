@@ -8,8 +8,11 @@ import { coreOrigins, platformConfig, siteOrigin } from '@arsvine/sdk/topology';
 function resolveSiteOrigin(id, fallback) {
   try {
     return siteOrigin(id);
-  } catch {
-    return fallback;
+  } catch (error) {
+    if (error instanceof Error && /^Unknown site origin:/.test(error.message)) {
+      return fallback;
+    }
+    throw error;
   }
 }
 

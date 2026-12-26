@@ -25,13 +25,16 @@ describe('canonical @arsvine/sdk topology and plugin contract', () => {
     expect(siteYaml).toMatch(/baselineMetric:\s*total_visitors/);
 
     const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as {
+      scripts?: Record<string, string>;
       dependencies?: Record<string, string>;
       devDependencies?: Record<string, string>;
     };
     expect(pkg.dependencies?.['@arsvine/site-config']).toBeUndefined();
     expect(pkg.dependencies?.['@arsvine/service-health']).toBeUndefined();
+    expect(pkg.dependencies?.dotenv).toBeUndefined();
     expect(pkg.dependencies?.['@arsvine/sdk']).toContain('arsvine-sdk-0.0.1.tgz');
     expect(pkg.dependencies?.['@arsvine/web-kit']).toContain('arsvine-web-kit-0.0.1.tgz');
     expect(pkg.devDependencies?.['@arsvine/config']).toContain('arsvine-config-0.0.1.tgz');
+    expect(pkg.scripts?.check).toContain('pnpm site:validate');
   });
 });

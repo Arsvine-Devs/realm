@@ -38,22 +38,19 @@ export function parseCookieHeader(rawCookie: string | null): Record<string, stri
   );
 }
 
-export function isProxyTrusted() {
+export function isProxyTrusted(): boolean {
   const configured = readEnv('TRUST_PROXY')?.toLowerCase();
   if (configured) {
     return configured === '1' || configured === 'true' || configured === 'yes';
   }
-  return false;
+  // Never infer proxy trust from client-controllable HTTP headers. When TRUST_PROXY
+  // is unset, trust forwarded headers only under Platform-provisioned runtimes where
+  // Caddy overwrites X-Forwarded-For / X-Real-IP from the edge connecting IP.
+  return Boolean(readEnv('ARS_RUNTIME_SOCKET') || readEnv('ARS_STATE_DIR'));
 }
 
-export function getClientAddress(request: Request) {
-  // Caddy strips client-spoofed headers and stamps X-Ars-Edge (edge=cf|eo) alongside
-  // sanitized X-Forwarded-For / X-Real-IP; trust those directly when present.
-  const ctx = readRequestContext(request.headers);
-  if (ctx.edge !== 'unknown' && ctx.clientIp) {
-    return ctx.clientIp;
-  }
+export function getClientAddress(request: Request): string {
   if (!isProxyTrusted()) return 'unknown';
-
+  const ctx = readRequestContext(request.headers);
   return ctx.clientIp || 'unknown';
 }

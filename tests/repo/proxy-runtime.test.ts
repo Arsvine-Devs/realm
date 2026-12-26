@@ -1,7 +1,22 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
 
 import { proxy } from '@/proxy';
+
+const ORIGINAL_TRUST_PROXY = process.env.TRUST_PROXY;
+const ORIGINAL_RUNTIME_SOCKET = process.env.ARS_RUNTIME_SOCKET;
+const ORIGINAL_STATE_DIR = process.env.ARS_STATE_DIR;
+
+function restoreEnv(key: string, value: string | undefined) {
+  if (value === undefined) delete process.env[key];
+  else process.env[key] = value;
+}
+
+afterEach(() => {
+  restoreEnv('TRUST_PROXY', ORIGINAL_TRUST_PROXY);
+  restoreEnv('ARS_RUNTIME_SOCKET', ORIGINAL_RUNTIME_SOCKET);
+  restoreEnv('ARS_STATE_DIR', ORIGINAL_STATE_DIR);
+});
 
 describe('proxy bare-path redirect', () => {
   it('passes the route locale to the layout instead of the caller-provided header', () => {
@@ -14,6 +29,7 @@ describe('proxy bare-path redirect', () => {
     expect(response.headers.get('x-middleware-request-x-arsvine-locale')).toBe('zh-TW');
     expect(response.headers.has('x-arsvine-locale')).toBe(false);
   });
+
   it('returns a cache-safe locale redirect response', () => {
     const response = proxy(
       new NextRequest('https://arsvine.com/about', {
@@ -37,7 +53,10 @@ describe('proxy bare-path redirect', () => {
     expect(mark.headers.get('Location')).toBeNull();
   });
 
-  it('reads visitor country from X-Ars-Edge across Cloudflare and EdgeOne gateways', () => {
+  it('ignores spoofed X-Ars-Edge country when proxy is not trusted', () => {
+    delete process.env.TRUST_PROXY;
+    delete process.env.ARS_RUNTIME_SOCKET;
+    delete process.env.ARS_STATE_DIR;
     const response = proxy(
       new NextRequest('https://arsvine.com/en', {
         headers: {
@@ -46,6 +65,28 @@ describe('proxy bare-path redirect', () => {
       }),
     );
 
-    expect(response.cookies.get('GEO_COUNTRY')?.value).toBe('CN');
+    expect(response.cookies.get('GEO_COUNTRY')).toBeUndefined();
+  });
+
+  it('reads visitor country from X-Ars-Edge behind trusted proxy and falls back to cf-ipcountry on XX', () => {
+    process.env.TRUST_PROXY = '1';
+    const eoResponse = proxy(
+      new NextRequest('https://arsvine.com/en', {
+        headers: {
+          'x-ars-edge': 'edge=eo;asn=45090;cc=CN;h=HTTP/2;vb=false;vbc=',
+        },
+      }),
+    );
+    expect(eoResponse.cookies.get('GEO_COUNTRY')?.value).toBe('CN');
+
+    const fallbackResponse = proxy(
+      new NextRequest('https://arsvine.com/en', {
+        headers: {
+          'x-ars-edge': 'edge=cf;asn=13335;cc=XX;h=HTTP/2;vb=false;vbc=',
+          'cf-ipcountry': 'JP',
+        },
+      }),
+    );
+    expect(fallbackResponse.cookies.get('GEO_COUNTRY')?.value).toBe('JP');
   });
 });

@@ -1,6 +1,6 @@
 import { access, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import dotenv from 'dotenv';
+import { parseEnv } from 'node:util';
 
 const root = process.cwd();
 const contractPath = path.join(root, 'config', 'env-contracts.json');
@@ -56,7 +56,7 @@ async function loadContract() {
 
 async function localValues() {
   try {
-    return dotenv.parse(await readFile(path.join(root, '.env.local'), 'utf8'));
+    return parseEnv(await readFile(path.join(root, '.env.local'), 'utf8'));
   } catch (error) {
     if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') return {};
     throw error;

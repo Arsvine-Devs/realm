@@ -24,7 +24,7 @@
     "db:migrate": "node scripts/visitor-stats-migrate.mjs",
     "env:sync": "node scripts/sync-env-files.mjs",
     "maintenance:check": "node scripts/fetch-google-fonts.mjs --check-config && pnpm docs:check",
-    "check": "pnpm format:check && pnpm maintenance:check && pnpm env:check && pnpm lint && pnpm typecheck && pnpm quality && pnpm test && pnpm build"
+    "check": "pnpm site:validate && pnpm format:check && pnpm maintenance:check && pnpm env:check && pnpm lint && pnpm typecheck && pnpm quality && pnpm test && pnpm build"
   },
   "prettier": "./config/prettier.json",
   "keywords": [],
@@ -40,7 +40,6 @@
     "@react-three/cannon": "^6.6.0",
     "@react-three/fiber": "9.8.2",
     "@xstate/react": "^6.1.0",
-    "dotenv": "18.0.8",
     "gsap": "^3.15.0",
     "ioredis": "5.11.1",
     "next": "16.5.3",

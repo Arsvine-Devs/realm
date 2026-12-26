@@ -32,14 +32,17 @@ function resolveCountry(request: NextRequest): {
     if (/^[A-Z]{2}$/.test(trimmed)) return { country: trimmed, overrideAction: 'set' };
     // 无效值：忽略，按未覆盖处理
   }
-  // Prefer Caddy's unified X-Ars-Edge context header (covers both Cloudflare and EdgeOne)
-  // before falling back to legacy cf-ipcountry when TRUST_PROXY is explicitly enabled.
-  const edgeContext = readRequestContext(request.headers);
-  const edgeCountry = edgeContext.edge !== 'unknown' ? edgeContext.country.toUpperCase() : '';
-  const geo =
-    edgeCountry ||
-    (isProxyTrusted() ? (request.headers.get('cf-ipcountry')?.toUpperCase() ?? '') : '');
-  if (/^[A-Z]{2}$/.test(geo) && geo !== 'XX') return { country: geo, overrideAction: 'none' };
+  if (isProxyTrusted()) {
+    // Edge rules (Cloudflare Transform Rules / EdgeOne header injection) populate
+    // X-Ars-Edge with a unified country code; require a valid alpha-2 code (excluding XX)
+    // before suppressing the legacy cf-ipcountry fallback.
+    const edgeContext = readRequestContext(request.headers);
+    const edgeCountry = edgeContext.edge !== 'unknown' ? edgeContext.country.toUpperCase() : '';
+    const validEdgeCountry =
+      /^[A-Z]{2}$/.test(edgeCountry) && edgeCountry !== 'XX' ? edgeCountry : '';
+    const geo = validEdgeCountry || (request.headers.get('cf-ipcountry')?.toUpperCase() ?? '');
+    if (/^[A-Z]{2}$/.test(geo) && geo !== 'XX') return { country: geo, overrideAction: 'none' };
+  }
   const cookie = request.cookies.get(GEO_COOKIE)?.value?.toUpperCase() ?? '';
   return { country: cookie, overrideAction: 'none' };
 }
