@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { SURFACE_STYLE_HREF } from '@arsvine/web-kit/surface';
 
 describe('GEO and content rendering', () => {
   it('keeps geo cookies in the document bootstrap and renders articles at request time', () => {
@@ -23,6 +24,9 @@ describe('GEO and content rendering', () => {
       '<DocumentBootstrapScript script={buildDocumentBootstrapScript()} nonce={nonce} />',
     );
     expect(rootLayout).not.toMatch(/<script\s+dangerouslySetInnerHTML/);
+    expect(SURFACE_STYLE_HREF).toBe('/_a/theme.css');
+    expect(rootLayout).toContain("from '@arsvine/web-kit/surface'");
+    expect(rootLayout).toContain('<link rel="stylesheet" href={SURFACE_STYLE_HREF} />');
     expect(localeLayout).not.toContain('<html');
     expect(localeLayout).not.toContain('<body');
     expect(documentBootstrapScript).toContain('useServerInsertedHTML');

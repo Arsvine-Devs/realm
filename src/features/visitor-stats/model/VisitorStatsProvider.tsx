@@ -2,7 +2,6 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
-import { getSiteUrl } from '@/shared/config/site';
 import {
   DISABLED_VISITOR_STATS,
   type VisitorStatsResponse,
@@ -15,29 +14,14 @@ const INITIAL_STATE: VisitorStatsState = {
   todayVisitors: null,
 };
 
-const DISABLED_STATE: VisitorStatsState = {
-  status: 'disabled',
-  totalVisitors: null,
-  todayVisitors: null,
-};
-
 const VisitorStatsContext = createContext<VisitorStatsState | null>(null);
-
-function isCanonicalClientHost(): boolean {
-  if (typeof window === 'undefined') return false;
-
-  try {
-    return window.location.hostname === new URL(getSiteUrl()).hostname;
-  } catch {
-    return false;
-  }
-}
 
 function parseVisitorStatsResponse(value: unknown): VisitorStatsResponse | null {
   if (!value || typeof value !== 'object') return null;
 
   const response = value as Partial<VisitorStatsResponse>;
-  if (response.enabled !== true || response.tracked !== true) return DISABLED_VISITOR_STATS;
+  if (response.enabled === false && response.tracked === false) return DISABLED_VISITOR_STATS;
+  if (response.enabled !== true || response.tracked !== true) return null;
   if (
     !Number.isSafeInteger(response.totalVisitors) ||
     (response.totalVisitors as number) < 0 ||
@@ -56,18 +40,14 @@ function parseVisitorStatsResponse(value: unknown): VisitorStatsResponse | null 
 }
 
 export function VisitorStatsProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<VisitorStatsState>(() =>
-    isCanonicalClientHost() ? INITIAL_STATE : DISABLED_STATE,
-  );
+  const [state, setState] = useState<VisitorStatsState>(INITIAL_STATE);
 
   useEffect(() => {
-    if (!isCanonicalClientHost()) return;
-
     const controller = new AbortController();
 
     fetch('/api/visitor-stats', {
-      method: 'POST',
-      credentials: 'same-origin',
+      method: 'GET',
+      cache: 'no-store',
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     })

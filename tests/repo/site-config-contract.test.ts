@@ -14,6 +14,7 @@ describe('canonical @arsvine/sdk topology and plugin contract', () => {
     expect(coreOrigins.api).toBe('https://api.arsvine.com');
     expect(platformConfig.media.casPrefix).toBe('/cas');
     expect(platformConfig.surface.markPath).toBe('/_a/mark.svg');
+    expect(platformConfig.surface.stylePath).toBe('/_a/theme.css');
   });
 
   it('declares canonical zero-version site.yaml and pins @arsvine v0.0.1 packages', () => {
@@ -33,6 +34,9 @@ describe('canonical @arsvine/sdk topology and plugin contract', () => {
     expect(pkg.dependencies?.['@arsvine/service-health']).toBeUndefined();
     expect(pkg.dependencies?.dotenv).toBeUndefined();
     expect(pkg.dependencies?.ioredis).toBeUndefined();
+    expect(pkg.dependencies?.pg).toBeUndefined();
+    expect(pkg.devDependencies?.['@types/pg']).toBeUndefined();
+    expect(pkg.scripts?.['db:migrate']).toBeUndefined();
     expect(pkg.dependencies?.['@arsvine/sdk']).toContain('arsvine-sdk-0.0.1.tgz');
     expect(pkg.dependencies?.['@arsvine/web-kit']).toContain('arsvine-web-kit-0.0.1.tgz');
     expect(pkg.devDependencies?.['@arsvine/config']).toContain('arsvine-config-0.0.1.tgz');

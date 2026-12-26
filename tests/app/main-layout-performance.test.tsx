@@ -178,6 +178,28 @@ describe('MainLayout adaptive performance gates', () => {
     expect(main.contains(screen.getByText('Route content'))).toBe(true);
   });
 
+  it('renders the persistent platform surface footer with ArsvineMark across shell states', () => {
+    useAppMock.mockReturnValue(buildAppState({ mainVisible: false }));
+    const { container, rerender } = render(
+      <MainLayout>
+        <p>Opening content</p>
+      </MainLayout>,
+    );
+
+    const markWhileOpening = container.querySelector('footer img[src="/_a/mark.svg"]');
+    expect(markWhileOpening).not.toBeNull();
+
+    useAppMock.mockReturnValue(buildAppState({ mainVisible: true }));
+    rerender(
+      <MainLayout>
+        <p>Route content</p>
+      </MainLayout>,
+    );
+
+    const markWhenVisible = container.querySelector('footer img[src="/_a/mark.svg"]');
+    expect(markWhenVisible).not.toBeNull();
+  });
+
   it('keeps the route landmark readable and reachable during the opening sequence', () => {
     useAppMock.mockReturnValue(buildAppState({ mainVisible: false }));
     const { container } = render(

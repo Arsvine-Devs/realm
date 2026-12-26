@@ -4,12 +4,14 @@ import {
   type PlatformRuntimeClient,
   type PrivateAssetStreamResult,
   type RateLimitResult,
+  type TelemetrySummary,
   type TotpVerifyResult,
 } from '@arsvine/sdk/runtime';
 
 type FakeRuntimeOverrides = {
   rateLimit?: Partial<PlatformRuntimeClient['rateLimit']>;
   content?: Partial<PlatformRuntimeClient['content']>;
+  telemetry?: Partial<PlatformRuntimeClient['telemetry']>;
   secrets?: Partial<PlatformRuntimeClient['secrets']>;
   totp?: Partial<PlatformRuntimeClient['totp']>;
 };
@@ -26,6 +28,10 @@ export type FakeRuntimeSpies = {
     streamAsset: ReturnType<typeof vi.fn<PlatformRuntimeClient['content']['streamAsset']>>;
     listTweetMonths: ReturnType<typeof vi.fn<PlatformRuntimeClient['content']['listTweetMonths']>>;
     getTweetMonth: ReturnType<typeof vi.fn<PlatformRuntimeClient['content']['getTweetMonth']>>;
+  };
+  telemetry: {
+    record: ReturnType<typeof vi.fn<PlatformRuntimeClient['telemetry']['record']>>;
+    summary: ReturnType<typeof vi.fn<PlatformRuntimeClient['telemetry']['summary']>>;
   };
   secrets: {
     get: ReturnType<typeof vi.fn<PlatformRuntimeClient['secrets']['get']>>;
@@ -72,6 +78,16 @@ export function createFakeRuntimeClient(overrides: FakeRuntimeOverrides = {}): F
     overrides.content?.getTweetMonth ?? unprovisioned('content'),
   );
 
+  const telemetryRecord = vi.fn<PlatformRuntimeClient['telemetry']['record']>(
+    overrides.telemetry?.record ?? unprovisioned('telemetry'),
+  );
+  const telemetrySummary = vi.fn<PlatformRuntimeClient['telemetry']['summary']>(
+    overrides.telemetry?.summary ??
+      (async (): Promise<TelemetrySummary> => {
+        throw new NotProvisionedError('telemetry');
+      }),
+  );
+
   const secretsGet = vi.fn<PlatformRuntimeClient['secrets']['get']>(
     overrides.secrets?.get ?? unprovisioned('secrets'),
   );
@@ -106,8 +122,8 @@ export function createFakeRuntimeClient(overrides: FakeRuntimeOverrides = {}): F
       getTweetMonth,
     },
     telemetry: {
-      record: unprovisioned('telemetry'),
-      summary: unprovisioned('telemetry'),
+      record: telemetryRecord,
+      summary: telemetrySummary,
     },
     db: {
       query: unprovisioned('db'),
@@ -132,6 +148,10 @@ export function createFakeRuntimeClient(overrides: FakeRuntimeOverrides = {}): F
       streamAsset,
       listTweetMonths,
       getTweetMonth,
+    },
+    telemetry: {
+      record: telemetryRecord,
+      summary: telemetrySummary,
     },
     secrets: { get: secretsGet },
     totp: { verify: totpVerify },

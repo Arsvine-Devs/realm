@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
 import type { CSSProperties, ReactNode } from 'react';
+import { SURFACE_STYLE_HREF } from '@arsvine/web-kit/surface';
 
 import '@/app/styles/globals.scss';
 // Segment-level not-found CSS is part of every route resource graph. Consume
@@ -82,6 +83,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       suppressHydrationWarning
     >
       <head>
+        <link rel="stylesheet" href={SURFACE_STYLE_HREF} />
         <link
           href={buildManagedAssetUrl(siteConfig.fonts.firstPaintFontKey, mediaBase)}
           rel="preload"

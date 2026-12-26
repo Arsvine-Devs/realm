@@ -10,6 +10,7 @@ import {
 } from 'react';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
+import { ArsvineMark } from '@arsvine/web-kit/surface';
 
 import styles from '../styles/Shell.module.scss';
 import {
@@ -351,6 +352,10 @@ export default function MainLayout({ children }: MainLayoutProps) {
           </button>
         </nav>
       )}
+
+      <footer className={styles.platformFooter} aria-label="Arsvine">
+        <ArsvineMark className={styles.platformMark} size={14} />
+      </footer>
     </div>
   );
 }

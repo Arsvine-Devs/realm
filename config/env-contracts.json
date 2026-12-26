@@ -17,36 +17,6 @@
       "failureBehavior": "Defaults to 3000."
     },
     {
-      "key": "TRUST_PROXY",
-      "section": "Security",
-      "exampleFiles": [".env.example"],
-      "commented": true,
-      "requiredness": "optional",
-      "secret": false,
-      "format": "boolean string: 1/0 or true/false",
-      "example": "1",
-      "localDefault": "",
-      "scopes": ["local", "self-hosted"],
-      "usedBy": ["src/shared/server/http.ts"],
-      "description": "Trusts forwarded client-IP headers behind a controlled reverse proxy.",
-      "failureBehavior": "Forwarding and location headers are ignored unless the trusted ingress enables them."
-    },
-    {
-      "key": "VISITOR_STATS_SECRET",
-      "section": "Security",
-      "exampleFiles": [".env.example"],
-      "commented": true,
-      "requiredness": "conditional",
-      "secret": true,
-      "format": "long random HMAC secret unique to Realm visitor statistics",
-      "example": "replace-with-a-random-long-string",
-      "localDefault": "",
-      "scopes": ["local", "preview", "production"],
-      "usedBy": ["src/features/visitor-stats/server/visitorStats.ts"],
-      "description": "Signs anonymous visitor-statistics cookies and database writes.",
-      "failureBehavior": "Visitor-statistics persistence is skipped when the secret is absent."
-    },
-    {
       "key": "REALM_CSP_SCRIPT_REPORT_ONLY",
       "section": "Security",
       "exampleFiles": [".env.example"],
@@ -62,22 +32,49 @@
       "failureBehavior": "The standard Realm response security headers still apply."
     },
     {
-      "key": "DATABASE_URL",
+      "key": "REALM_CATALOG_ROOT",
       "section": "Infra",
       "exampleFiles": [".env.example"],
       "commented": true,
       "requiredness": "conditional",
-      "secret": true,
-      "format": "PostgreSQL connection URL, with TLS required for hosted databases",
-      "example": "postgresql://user:password@host/database?sslmode=require",
+      "secret": false,
+      "format": "absolute path",
+      "example": "/media-private",
       "localDefault": "",
       "scopes": ["local", "preview", "production"],
-      "usedBy": [
-        "src/features/visitor-stats/server/visitorStats.ts",
-        "scripts/visitor-stats-migrate.mjs"
-      ],
-      "description": "Realm visitor-statistics database connection.",
-      "failureBehavior": "Visitor-statistics persistence and database commands fail closed."
+      "usedBy": ["src/features/assets/server/catalog/catalog-provider.ts"],
+      "description": "Read-only private media mount containing realm/catalog/versions.",
+      "failureBehavior": "Catalog endpoints return service unavailable when missing."
+    },
+    {
+      "key": "REALM_CATALOG_POINTER",
+      "section": "Infra",
+      "exampleFiles": [".env.example"],
+      "commented": true,
+      "requiredness": "conditional",
+      "secret": false,
+      "format": "absolute path",
+      "example": "/media-private/realm/catalog/current.json",
+      "localDefault": "",
+      "scopes": ["local", "preview", "production"],
+      "usedBy": ["src/features/assets/server/catalog/catalog-provider.ts"],
+      "description": "Read-only private Catalog pointer.",
+      "failureBehavior": "Catalog endpoints return service unavailable when missing."
+    },
+    {
+      "key": "ARSVINE_PUBLIC_MEDIA_ORIGIN",
+      "section": "Infra",
+      "exampleFiles": [".env.example"],
+      "commented": true,
+      "requiredness": "optional",
+      "secret": false,
+      "format": "absolute HTTPS origin",
+      "example": "https://cdn.arsvine.com",
+      "localDefault": "",
+      "scopes": ["production"],
+      "usedBy": ["src/shared/lib/media.ts"],
+      "description": "Public media origin registered by the Web gateway.",
+      "failureBehavior": "Development and previews use same-origin media."
     },
     {
       "key": "TWEETS_STRESS_TEST",
@@ -153,51 +150,6 @@
       "usedBy": ["next.config.js"],
       "description": "Enables the Next.js bundle analyzer for a local build.",
       "failureBehavior": "The analyzer remains disabled."
-    },
-    {
-      "key": "REALM_CATALOG_ROOT",
-      "section": "Infra",
-      "exampleFiles": [".env.example"],
-      "commented": true,
-      "requiredness": "conditional",
-      "secret": false,
-      "format": "absolute path",
-      "example": "/media-private",
-      "localDefault": "",
-      "scopes": ["local", "preview", "production"],
-      "usedBy": ["src/features/assets/server/catalog/catalog-provider.ts"],
-      "description": "Read-only private media mount containing realm/catalog/versions.",
-      "failureBehavior": "Catalog endpoints return service unavailable when missing."
-    },
-    {
-      "key": "REALM_CATALOG_POINTER",
-      "section": "Infra",
-      "exampleFiles": [".env.example"],
-      "commented": true,
-      "requiredness": "conditional",
-      "secret": false,
-      "format": "absolute path",
-      "example": "/media-private/realm/catalog/current.json",
-      "localDefault": "",
-      "scopes": ["local", "preview", "production"],
-      "usedBy": ["src/features/assets/server/catalog/catalog-provider.ts"],
-      "description": "Read-only private Catalog pointer.",
-      "failureBehavior": "Catalog endpoints return service unavailable when missing."
-    },
-    {
-      "key": "ARSVINE_PUBLIC_MEDIA_ORIGIN",
-      "section": "Infra",
-      "exampleFiles": [".env.example"],
-      "commented": true,
-      "requiredness": "optional",
-      "secret": false,
-      "format": "absolute HTTPS origin",
-      "example": "https://cdn.arsvine.com",
-      "localDefault": "",
-      "scopes": ["production"],
-      "usedBy": ["src/shared/lib/media.ts"],
-      "description": "Public media origin registered by the Web gateway.",
-      "failureBehavior": "Development and previews use same-origin media."
     }
   ]
 }

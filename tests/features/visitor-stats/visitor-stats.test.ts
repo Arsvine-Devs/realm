@@ -1,183 +1,233 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NotProvisionedError } from '@arsvine/sdk/runtime';
 
-import {
-  createVisitorCookieValue,
-  createVisitorStatsHandler,
-  deriveVisitorKey,
-  getVisitorRateLimitKey,
-  isLikelyBotUserAgent,
-  isLikelyBotRequest,
-  parseVisitorCookie,
-  recordVisitor,
-} from '@/features/visitor-stats/server/visitorStats';
+import * as visitorStatsRoute from '@/app/api/visitor-stats/route';
+import visitorStatsHandler from '@/features/visitor-stats/server/visitorStats';
+import { setRuntimeClientForTest } from '@/shared/server/runtime';
+import { createFakeRuntimeClient, type FakeRuntimeSpies } from '../../shared/fakeRuntimeClient';
 
-const SECRET = 'visitor-test-secret';
-const VISITOR_ID = '550e8400-e29b-41d4-a716-446655440000';
+const ORIGINAL_TRUST_PROXY = process.env.TRUST_PROXY;
+const ORIGINAL_RUNTIME_SOCKET = process.env.ARS_RUNTIME_SOCKET;
+const ORIGINAL_RUNTIME_URL = process.env.ARS_RUNTIME_URL;
+const ORIGINAL_STATE_DIR = process.env.ARS_STATE_DIR;
+
+function restoreEnv(key: string, value: string | undefined) {
+  if (value === undefined) delete process.env[key];
+  else process.env[key] = value;
+}
+
+let fakeRuntime: FakeRuntimeSpies;
+
+beforeEach(() => {
+  delete process.env.TRUST_PROXY;
+  delete process.env.ARS_RUNTIME_SOCKET;
+  delete process.env.ARS_RUNTIME_URL;
+  delete process.env.ARS_STATE_DIR;
+  fakeRuntime = createFakeRuntimeClient();
+  setRuntimeClientForTest(fakeRuntime.client);
+});
 
 afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.clearAllMocks();
+  setRuntimeClientForTest(null);
+  restoreEnv('TRUST_PROXY', ORIGINAL_TRUST_PROXY);
+  restoreEnv('ARS_RUNTIME_SOCKET', ORIGINAL_RUNTIME_SOCKET);
+  restoreEnv('ARS_RUNTIME_URL', ORIGINAL_RUNTIME_URL);
+  restoreEnv('ARS_STATE_DIR', ORIGINAL_STATE_DIR);
+  vi.restoreAllMocks();
 });
 
-describe('visitor stats identity and filtering', () => {
-  it('signs and verifies visitor cookies and rejects tampering', () => {
-    const cookie = createVisitorCookieValue(VISITOR_ID, SECRET);
+function getRequest(extraHeaders: Record<string, string> = {}): Request {
+  return new Request('https://arsvine.com/api/visitor-stats', {
+    method: 'GET',
+    headers: {
+      host: 'arsvine.com',
+      ...extraHeaders,
+    },
+  });
+}
 
-    expect(parseVisitorCookie(cookie, SECRET)).toBe(VISITOR_ID);
-    expect(parseVisitorCookie(`${cookie}tampered`, SECRET)).toBeNull();
-    expect(parseVisitorCookie(createVisitorCookieValue(VISITOR_ID, 'other'), SECRET)).toBeNull();
-    expect(parseVisitorCookie('not-a-cookie', SECRET)).toBeNull();
+describe('/api/visitor-stats route contract', () => {
+  it('exposes a read-only GET handler and removes the legacy POST mutation route', () => {
+    expect(typeof visitorStatsRoute.GET).toBe('function');
+    expect('POST' in visitorStatsRoute).toBe(false);
   });
 
-  it('derives a stable opaque key without exposing the visitor id', () => {
-    const key = deriveVisitorKey(VISITOR_ID, SECRET);
-
-    expect(key).toHaveLength(64);
-    expect(key).toBe(deriveVisitorKey(VISITOR_ID, SECRET));
-    expect(key).not.toContain(VISITOR_ID);
-    expect(key).not.toBe(deriveVisitorKey(VISITOR_ID, 'other'));
-  });
-
-  it('rejects obvious automation while accepting ordinary browser user agents', () => {
-    expect(isLikelyBotUserAgent('Googlebot/2.1')).toBe(true);
-    expect(isLikelyBotUserAgent('curl/8.0')).toBe(true);
-    expect(
-      isLikelyBotUserAgent(
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36',
-      ),
-    ).toBe(false);
-    expect(isLikelyBotUserAgent(null)).toBe(true);
-
-    expect(
-      isLikelyBotRequest(
-        new Request('https://arsvine.com/api/visitor-stats', {
-          headers: {
-            'user-agent': 'Mozilla/5.0',
-            'sec-fetch-site': 'cross-site',
-          },
-        }),
-      ),
-    ).toBe(true);
-  });
-
-  it('uses a keyed rate-limit signal without putting raw fingerprint data in the key', () => {
-    vi.stubEnv('TRUST_PROXY', '1');
-    const request = new Request('https://arsvine.com/api/visitor-stats', {
-      headers: {
-        'user-agent': 'Mozilla/5.0',
-        'x-vercel-ja4-digest': 'ja4-example',
-        'x-forwarded-for': '203.0.113.10',
-      },
+  it('returns runtime telemetry summary with private no-store and zero Set-Cookie', async () => {
+    fakeRuntime.telemetry.summary.mockResolvedValueOnce({
+      totalVisitors: 428,
+      todayVisitors: 12,
+      totalPvVerified: 1840,
+      todayPvVerified: 39,
     });
 
-    const key = getVisitorRateLimitKey(request, SECRET);
-    expect(key).toMatch(/^visitor-stats:[0-9a-f]{64}$/);
-    expect(key).not.toContain('ja4-example');
-    expect(key).not.toContain('203.0.113.10');
-  });
-});
-
-describe('visitor stats persistence query', () => {
-  it('uses atomic daily and all-time conflict-safe SQL and parses counters', async () => {
-    const queryMock = vi.fn(async (_query: string, values: string[]) => {
-      expect(values).toEqual(['opaque-visitor-key']);
-      return { rows: [{ total_visitors: '12', today_visitors: '4' }] };
-    });
-    const sql = { query: queryMock } as unknown as Parameters<typeof recordVisitor>[0];
-
-    await expect(recordVisitor(sql, 'opaque-visitor-key')).resolves.toEqual({
-      totalVisitors: 12,
-      todayVisitors: 4,
-    });
-
-    const [query] = queryMock.mock.calls[0];
-    expect(query).toContain('SELECT $1, CURRENT_TIMESTAMP');
-    expect(query).toContain('ON CONFLICT (visitor_key) DO NOTHING');
-    expect(query).toContain('ON CONFLICT (visit_date, visitor_key) DO NOTHING');
-    expect(query).toContain("AT TIME ZONE 'Asia/Shanghai'");
-    expect(query).toContain('WHERE id = TRUE AND NOT EXISTS (SELECT 1 FROM already_counted)');
-  });
-});
-
-describe('visitor stats handler', () => {
-  function productionRequest(extraHeaders: Record<string, string> = {}): Request {
-    return new Request('https://arsvine.com/api/visitor-stats', {
-      method: 'POST',
-      headers: {
-        host: 'arsvine.com',
-        origin: 'https://arsvine.com',
-        'user-agent': 'Mozilla/5.0',
-        ...extraHeaders,
-      },
-    });
-  }
-
-  function enableProduction() {
-    vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('DATABASE_URL', 'postgresql://test.invalid/visitor-stats');
-    vi.stubEnv('VISITOR_STATS_SECRET', SECRET);
-  }
-
-  it('records an eligible canonical request and sets a signed HttpOnly cookie', async () => {
-    enableProduction();
-    const persist = vi.fn(async () => ({ totalVisitors: 12, todayVisitors: 4 }));
-    const handler = createVisitorStatsHandler(persist);
-
-    const response = await handler(productionRequest());
+    const response = await visitorStatsHandler(getRequest());
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       enabled: true,
       tracked: true,
-      totalVisitors: 12,
-      todayVisitors: 4,
+      totalVisitors: 428,
+      todayVisitors: 12,
     });
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('set-cookie')).toMatch(
-      /^arsvine_visitor=[^;]+; Max-Age=31536000; Path=\/; HttpOnly; SameSite=Lax; Secure$/,
-    );
-    expect(persist).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f]{64}$/));
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(fakeRuntime.telemetry.summary).toHaveBeenCalledTimes(1);
+    expect(fakeRuntime.telemetry.record).not.toHaveBeenCalled();
   });
 
-  it('reuses a valid cookie without issuing another cookie', async () => {
-    enableProduction();
-    const persist = vi.fn(async () => ({ totalVisitors: 12, todayVisitors: 4 }));
-    const handler = createVisitorStatsHandler(persist);
-    const cookie = createVisitorCookieValue(VISITOR_ID, SECRET);
+  it('accepts zero counters from runtime telemetry summary', async () => {
+    fakeRuntime.telemetry.summary.mockResolvedValueOnce({
+      totalVisitors: 420,
+      todayVisitors: 0,
+      totalPvVerified: 420,
+      todayPvVerified: 0,
+    });
 
-    const response = await handler(productionRequest({ cookie: `arsvine_visitor=${cookie}` }));
+    const response = await visitorStatsHandler(getRequest());
 
     expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      enabled: true,
+      tracked: true,
+      totalVisitors: 420,
+      todayVisitors: 0,
+    });
     expect(response.headers.get('set-cookie')).toBeNull();
-    expect(persist).toHaveBeenCalledWith(deriveVisitorKey(VISITOR_ID, SECRET));
   });
 
-  it('ignores bots, preview hosts, and persistence failures without writing cookies', async () => {
-    enableProduction();
-    const persist = vi.fn(async () => ({ totalVisitors: 12, todayVisitors: 4 }));
-    const handler = createVisitorStatsHandler(persist);
+  it('degrades gracefully when telemetry capability throws NotProvisionedError', async () => {
+    fakeRuntime.telemetry.summary.mockRejectedValueOnce(new NotProvisionedError('telemetry'));
 
-    const botResponse = await handler(productionRequest({ 'user-agent': 'Googlebot/2.1' }));
-    expect(botResponse.status).toBe(200);
-    expect(persist).not.toHaveBeenCalled();
-    expect(botResponse.headers.get('set-cookie')).toBeNull();
+    const response = await visitorStatsHandler(getRequest());
 
-    const previewResponse = await handler(
-      new Request('https://preview.vercel.app/api/visitor-stats', {
-        method: 'POST',
-        headers: { host: 'preview.vercel.app', 'user-agent': 'Mozilla/5.0' },
-      }),
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      enabled: false,
+      tracked: false,
+      totalVisitors: null,
+      todayVisitors: null,
+    });
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('degrades gracefully when local dev runtime transport is unconfigured', async () => {
+    setRuntimeClientForTest(null);
+
+    const response = await visitorStatsHandler(getRequest());
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      enabled: false,
+      tracked: false,
+      totalVisitors: null,
+      todayVisitors: null,
+    });
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('returns structured 503 without Set-Cookie on transient telemetry gateway failures', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    fakeRuntime.telemetry.summary.mockRejectedValueOnce(
+      new Error('Runtime gateway GET /v1/telemetry/summary failed: 503'),
     );
-    expect(previewResponse.status).toBe(200);
-    expect(persist).not.toHaveBeenCalled();
 
-    const failedHandler = createVisitorStatsHandler(
-      vi.fn(async () => {
-        throw new Error('database offline');
-      }),
+    const response = await visitorStatsHandler(getRequest());
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: 'visitor_stats_unavailable' });
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(errorSpy).toHaveBeenCalled();
+  });
+
+  it('returns structured 503 when telemetry counters are malformed or negative', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    fakeRuntime.telemetry.summary.mockResolvedValueOnce({
+      totalVisitors: -1,
+      todayVisitors: 4,
+      totalPvVerified: 0,
+      todayPvVerified: 0,
+    });
+
+    const response = await visitorStatsHandler(getRequest());
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: 'visitor_stats_unavailable' });
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(errorSpy).toHaveBeenCalled();
+  });
+
+  it('rate-limits trusted proxy callers and clamps Retry-After to at least 1 second', async () => {
+    process.env.ARS_RUNTIME_SOCKET = '/run/arsvine-runtime/current/gateway.sock';
+    fakeRuntime.rateLimit.check.mockResolvedValueOnce({
+      allowed: false,
+      remaining: 0,
+      resetAt: Date.now() - 500,
+    });
+
+    const response = await visitorStatsHandler(
+      getRequest({ 'X-Forwarded-For': '203.0.113.10, 10.0.0.1' }),
     );
-    const failedResponse = await failedHandler(productionRequest());
-    expect(failedResponse.status).toBe(503);
-    expect(failedResponse.headers.get('set-cookie')).toBeNull();
+
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({
+      enabled: false,
+      tracked: false,
+      totalVisitors: null,
+      todayVisitors: null,
+    });
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('retry-after')).toBe('1');
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(fakeRuntime.telemetry.summary).not.toHaveBeenCalled();
+  });
+
+  it('returns structured 503 with private no-store when rate-limit gateway rejects', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    process.env.ARS_RUNTIME_SOCKET = '/run/arsvine-runtime/current/gateway.sock';
+    fakeRuntime.rateLimit.check.mockRejectedValueOnce(
+      new Error('Runtime gateway POST /v1/ratelimit/check failed: 503'),
+    );
+
+    const response = await visitorStatsHandler(getRequest({ 'X-Forwarded-For': '203.0.113.10' }));
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: 'visitor_stats_unavailable' });
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(fakeRuntime.telemetry.summary).not.toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalled();
+  });
+
+  it('rejects non-GET/HEAD requests with 405 without writing cookies or calling telemetry', async () => {
+    const response = await visitorStatsHandler(
+      new Request('https://arsvine.com/api/visitor-stats', { method: 'POST' }),
+    );
+
+    expect(response.status).toBe(405);
+    expect(response.headers.get('allow')).toBe('GET, HEAD');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(fakeRuntime.telemetry.summary).not.toHaveBeenCalled();
+  });
+
+  it('accepts HEAD requests for read-only route compatibility', async () => {
+    fakeRuntime.telemetry.summary.mockResolvedValueOnce({
+      totalVisitors: 10,
+      todayVisitors: 2,
+      totalPvVerified: 20,
+      todayPvVerified: 4,
+    });
+
+    const response = await visitorStatsHandler(
+      new Request('https://arsvine.com/api/visitor-stats', { method: 'HEAD' }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('set-cookie')).toBeNull();
   });
 });

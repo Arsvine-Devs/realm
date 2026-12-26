@@ -214,3 +214,27 @@
     }
   }
 }
+
+.platformFooter {
+  position: fixed;
+  bottom: var(--spacing-hud);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.45;
+
+  @include breakpoints.mobile {
+    bottom: calc(56px + var(--spacing-hud) + env(safe-area-inset-bottom, 0));
+  }
+}
+
+.platformMark {
+  display: block;
+  width: 14px;
+  height: 14px;
+}

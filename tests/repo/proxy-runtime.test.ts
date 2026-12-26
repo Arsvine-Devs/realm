@@ -51,6 +51,10 @@ describe('proxy bare-path redirect', () => {
     const mark = proxy(new NextRequest('https://arsvine.com/_a/mark.svg'));
     expect(mark.status).toBe(200);
     expect(mark.headers.get('Location')).toBeNull();
+
+    const theme = proxy(new NextRequest('https://arsvine.com/_a/theme.css'));
+    expect(theme.status).toBe(200);
+    expect(theme.headers.get('Location')).toBeNull();
   });
 
   it('ignores spoofed X-Ars-Edge country when proxy is not trusted', () => {
