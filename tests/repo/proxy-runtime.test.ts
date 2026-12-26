@@ -26,4 +26,26 @@ describe('proxy bare-path redirect', () => {
     expect(response.headers.get('Location')).toBe('https://arsvine.com/en/about');
     expect(response.headers.get('Vary')).toBe('Cookie, Accept-Language');
   });
+
+  it('bypasses /_a/* platform carriers without issuing a locale redirect', () => {
+    const pulse = proxy(new NextRequest('https://arsvine.com/_a/pulse'));
+    expect(pulse.status).toBe(200);
+    expect(pulse.headers.get('Location')).toBeNull();
+
+    const mark = proxy(new NextRequest('https://arsvine.com/_a/mark.svg'));
+    expect(mark.status).toBe(200);
+    expect(mark.headers.get('Location')).toBeNull();
+  });
+
+  it('reads visitor country from X-Ars-Edge across Cloudflare and EdgeOne gateways', () => {
+    const response = proxy(
+      new NextRequest('https://arsvine.com/en', {
+        headers: {
+          'x-ars-edge': 'edge=eo;asn=45090;cc=CN;h=HTTP/2;vb=false;vbc=',
+        },
+      }),
+    );
+
+    expect(response.cookies.get('GEO_COUNTRY')?.value).toBe('CN');
+  });
 });

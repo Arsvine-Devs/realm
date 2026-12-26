@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Client } from 'pg';
-import { loadProjectEnv, readEnv } from './lib/env-provider.mjs';
+import { readEnv } from '@arsvine/sdk/env';
+import { loadProjectEnv } from '@arsvine/sdk/env/dotenv';
 
 loadProjectEnv();
 

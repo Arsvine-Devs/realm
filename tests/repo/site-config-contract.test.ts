@@ -1,18 +1,37 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { catalogNamespaces, serviceOrigins, siteConfig } from '@arsvine/site-config';
+import { coreOrigins, platformConfig, serviceOrigins } from '@/../config/site-config.mjs';
 
-describe('canonical site-config contract', () => {
-  it('exposes stable Arsvine origins including Ripple and Status', () => {
+describe('canonical @arsvine/sdk topology and plugin contract', () => {
+  it('exposes stable Arsvine origins including Realm, Ripple, MaaSP, API, and Status', () => {
     expect(serviceOrigins.realm).toBe('https://arsvine.com');
     expect(serviceOrigins.ripple).toBe('https://ripple.arsvine.com');
+    expect(serviceOrigins.maasp).toBe('https://maasp.arsvine.com');
     expect(serviceOrigins.auth).toBe('https://auth.arsvine.com');
     expect(serviceOrigins.content).toBe('https://content.arsvine.com');
     expect(serviceOrigins.status).toBe('https://status.arsvine.com');
+    expect(coreOrigins.api).toBe('https://api.arsvine.com');
+    expect(platformConfig.media.casPrefix).toBe('/cas');
+    expect(platformConfig.surface.markPath).toBe('/_a/mark.svg');
   });
 
-  it('keeps catalog namespaces and Content pointer aligned', () => {
-    expect(catalogNamespaces.realmContent).toBe('realm-content');
-    expect(catalogNamespaces.ripple).toBe('ripple');
-    expect(siteConfig.content.pointerKey).toBe('realm-content/current.json');
+  it('declares canonical zero-version site.yaml and pins @arsvine v0.0.1 packages', () => {
+    const root = process.cwd();
+    const siteYaml = readFileSync(path.join(root, 'site.yaml'), 'utf8');
+    expect(siteYaml).not.toMatch(/^\s*version\s*:/m);
+    expect(siteYaml).not.toMatch(/\bpostgres\b/);
+    expect(siteYaml).toMatch(/preset:\s*next/);
+    expect(siteYaml).toMatch(/baselineMetric:\s*total_visitors/);
+
+    const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    expect(pkg.dependencies?.['@arsvine/site-config']).toBeUndefined();
+    expect(pkg.dependencies?.['@arsvine/service-health']).toBeUndefined();
+    expect(pkg.dependencies?.['@arsvine/sdk']).toContain('arsvine-sdk-0.0.1.tgz');
+    expect(pkg.dependencies?.['@arsvine/web-kit']).toContain('arsvine-web-kit-0.0.1.tgz');
+    expect(pkg.devDependencies?.['@arsvine/config']).toContain('arsvine-config-0.0.1.tgz');
   });
 });

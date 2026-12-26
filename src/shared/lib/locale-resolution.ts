@@ -1,7 +1,11 @@
-import { defaultLocale, isLocale, type Locale } from '@/shared/contracts/locale';
+import { parseAcceptLanguage, resolveLocale } from '@arsvine/web-kit/i18n';
+import { defaultLocale, isLocale, locales, type Locale } from '@/shared/contracts/locale';
 
 const BYPASS_PREFIXES = [
   '/api',
+  // Platform surface & risk carriers (mark.svg, theme.css, pulse, dl/*) are owned by
+  // Caddy + runtime-gateway and must never be redirected under /<locale>/_a/*.
+  '/_a',
   '/_next',
   '/media',
   '/favicon.ico',
@@ -27,29 +31,7 @@ export function shouldBypassLocaleProxy(pathname: string): boolean {
 
 export function pickLocaleFromAcceptLanguage(acceptLanguage: string | null): Locale {
   if (!acceptLanguage) return defaultLocale;
-  const tags = acceptLanguage
-    .split(',')
-    .flatMap((part) => {
-      const [tag, qStr] = part.trim().split(';q=');
-      const q = qStr === undefined ? 1 : Number(qStr);
-      if (!tag || !Number.isFinite(q) || q <= 0 || q > 1) return [];
-      return [{ tag: tag.toLowerCase(), q }];
-    })
-    .sort((a, b) => b.q - a.q);
-
-  for (const { tag } of tags) {
-    if (tag.startsWith('en')) return 'en';
-    if (tag === 'zh-tw' || tag === 'zh-hk' || tag === 'zh-hant' || tag.startsWith('zh-hant'))
-      return 'zh-TW';
-    if (
-      tag === 'zh' ||
-      tag.startsWith('zh-cn') ||
-      tag.startsWith('zh-hans') ||
-      tag.startsWith('zh')
-    )
-      return 'zh-CN';
-  }
-  return defaultLocale;
+  return resolveLocale(parseAcceptLanguage(acceptLanguage), locales, defaultLocale).locale;
 }
 
 export function coerceCookieLocale(value: string | undefined): Locale | undefined {

@@ -2,7 +2,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadProjectEnv, readEnv, readEnvList } from '@/../scripts/lib/env-provider.mjs';
+import { readEnv, readEnvList } from '@arsvine/sdk/env';
+import { loadProjectEnv } from '@arsvine/sdk/env/dotenv';
 
 const temporaryDirectories: string[] = [];
 const testKey = 'ARSVINE_ENV_PROVIDER_TEST';

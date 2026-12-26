@@ -1,4 +1,4 @@
-import { healthHeaders, readyJsonResponse } from '@arsvine/service-health';
+import { healthHeaders, readyJsonResponse } from '@arsvine/sdk/health';
 import { checkCatalogReady } from '@/features/assets/server/catalog/catalog-provider';
 
 export const dynamic = 'force-dynamic';

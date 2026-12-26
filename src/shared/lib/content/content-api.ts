@@ -1,5 +1,5 @@
 import type { ContentBlogIndex, ContentBlogIndexItem, ContentTweetIndexItem } from './types';
-import { readEnv } from '@/shared/config/env-provider';
+import { readEnv } from '@arsvine/sdk/env';
 import { authOrigin, contentOrigin } from '@/shared/config/site-endpoints';
 
 const FETCH_TIMEOUT_MS = 8000;

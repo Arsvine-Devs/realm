@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { readEnv } from '@/shared/config/env-provider';
+import { readEnv } from '@arsvine/sdk/env';
 import type { TotpGroupConfig } from './types';
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';

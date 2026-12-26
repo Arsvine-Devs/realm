@@ -1,11 +1,13 @@
 {
   "name": "arsvine-realm",
   "version": "2.0.5",
-  "packageManager": "pnpm@12.21.0",
+  "packageManager": "pnpm@12.30.1",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "node scripts/prepare-standalone.mjs && node .next/standalone/server.js",
+    "archgate": "arsvine-site archgate --mode plugin-boundary",
+    "site:validate": "arsvine-site validate",
     "lint": "oxlint -c config/oxlint.json . && eslint . --max-warnings 0",
     "format": "prettier --write . --ignore-path .gitignore --ignore-path config/prettier.ignore --log-level warn",
     "format:check": "prettier --check . --ignore-path .gitignore --ignore-path config/prettier.ignore --log-level warn",
@@ -33,8 +35,8 @@
     "node": "26.x"
   },
   "dependencies": {
-    "@arsvine/service-health": "github:Arsvine-Devs/platform#3e0b6946752edeb62e68a6bb97ec50c21dac1fe8&path:/packages/service-health",
-    "@arsvine/site-config": "github:Arsvine-Devs/platform#3e0b6946752edeb62e68a6bb97ec50c21dac1fe8&path:/packages/site-config",
+    "@arsvine/sdk": "https://github.com/Arsvine-Devs/packages/releases/download/v0.0.1/arsvine-sdk-0.0.1.tgz",
+    "@arsvine/web-kit": "https://github.com/Arsvine-Devs/packages/releases/download/v0.0.1/arsvine-web-kit-0.0.1.tgz",
     "@react-three/cannon": "^6.6.0",
     "@react-three/fiber": "9.8.2",
     "@xstate/react": "^6.1.0",
@@ -55,6 +57,7 @@
     "xstate": "5.33.2"
   },
   "devDependencies": {
+    "@arsvine/config": "https://github.com/Arsvine-Devs/packages/releases/download/v0.0.1/arsvine-config-0.0.1.tgz",
     "@next/bundle-analyzer": "16.5.3",
     "@testing-library/react": "^16.3.3",
     "@types/node": "26.6.5",

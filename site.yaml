@@ -1,8 +1,35 @@
-version: 1
 services:
   - id: realm
     runtime: node
-    production: { branch: master, hostname: arsvine.com }
+    production:
+      branch: master
+      hostname: arsvine.com
+      aliases:
+        - www.arsvine.com
     health: /api/health/ready
-    capabilities: [postgres, valkey, oidc, private-catalog, public-media]
-    build: { type: next, directory: . }
+    build:
+      preset: next
+      directory: .
+    resources:
+      publicMedia: true
+      media:
+        quotaMiB: 256
+        public: true
+        private: true
+      catalog: true
+      kv:
+        quotaMiB: 16
+      content: protected
+      telemetry:
+        baselineMetric: total_visitors
+      totp: true
+    security:
+      access: public
+      riskProfile: standard
+      authThrottle: true
+    secrets:
+      - name: ACCESS_GRANT_SECRET
+        generator: hmac-256
+    limits:
+      memoryMiB: 320
+      stateMiB: 32

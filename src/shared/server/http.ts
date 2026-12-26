@@ -1,4 +1,5 @@
-import { readEnv } from '@/shared/config/env-provider';
+import { readEnv } from '@arsvine/sdk/env';
+import { readRequestContext } from '@arsvine/sdk/runtime';
 
 const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
 
@@ -46,8 +47,13 @@ export function isProxyTrusted() {
 }
 
 export function getClientAddress(request: Request) {
+  // Caddy strips client-spoofed headers and stamps X-Ars-Edge (edge=cf|eo) alongside
+  // sanitized X-Forwarded-For / X-Real-IP; trust those directly when present.
+  const ctx = readRequestContext(request.headers);
+  if (ctx.edge !== 'unknown' && ctx.clientIp) {
+    return ctx.clientIp;
+  }
   if (!isProxyTrusted()) return 'unknown';
 
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
-  return forwarded || request.headers.get('x-real-ip')?.trim() || 'unknown';
+  return ctx.clientIp || 'unknown';
 }

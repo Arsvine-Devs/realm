@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { readEnv } from '@/shared/config/env-provider';
+import { readEnv } from '@arsvine/sdk/env';
 
 const ACCESS_COOKIE_NAME = 'arsvine_post_access';
 const ACCESS_GRANT_TTL_MS = 60 * 60 * 1000;

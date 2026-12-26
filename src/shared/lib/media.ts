@@ -4,7 +4,7 @@ import type {
   ExternalAssetReference,
   ManagedAssetReference,
 } from '@/shared/types';
-import { readEnv } from '@/shared/config/env-provider';
+import { readEnv } from '@arsvine/sdk/env';
 
 const REALM_NAMESPACE = 'realm/';
 const SHARED_NAMESPACE = 'shared/';

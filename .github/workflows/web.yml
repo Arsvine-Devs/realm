@@ -16,6 +16,7 @@ permissions:
 
 jobs:
   build:
-    uses: Arsvine-Devs/platform/.github/workflows/build-web.yml@main
+    uses: Arsvine-Devs/.github/.github/workflows/build-site.yml@main
     with:
       environment: ${{ inputs.environment || 'production' }}
+      archgate-mode: plugin-boundary

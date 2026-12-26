@@ -1,5 +1,5 @@
 import { Redis } from 'ioredis';
-import { readEnv } from '@/shared/config/env-provider';
+import { readEnv } from '@arsvine/sdk/env';
 
 type Bucket = {
   count: number;

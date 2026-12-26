@@ -1,7 +1,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Pool } from 'pg';
 
-import { readEnv } from '@/shared/config/env-provider';
+import { readEnv } from '@arsvine/sdk/env';
 import { getSiteUrl } from '@/shared/config/site';
 import { enforceRateLimit } from '@/shared/lib/content/rate-limit';
 import { getClientAddress, jsonResponse, parseCookieHeader } from '@/shared/server/http';

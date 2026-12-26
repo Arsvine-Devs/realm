@@ -1,5 +1,29 @@
 /**
- * Realm adapter over the canonical @arsvine/site-config package.
- * Fixed topology must not be overridden by dotenv.
+ * Realm adapter over @arsvine/sdk/topology.
+ * Fixed core origins live in @arsvine/sdk; site origins resolve from
+ * ARS_WEB_ORIGINS / ARS_PUBLIC_ORIGINS with canonical production fallbacks.
  */
-export { catalogNamespaces, serviceOrigins, siteConfig } from '@arsvine/site-config';
+import { coreOrigins, platformConfig, siteOrigin } from '@arsvine/sdk/topology';
+
+function resolveSiteOrigin(id, fallback) {
+  try {
+    return siteOrigin(id);
+  } catch {
+    return fallback;
+  }
+}
+
+export const serviceOrigins = Object.freeze({
+  realm: resolveSiteOrigin('realm', 'https://arsvine.com'),
+  ripple: resolveSiteOrigin('ripple', 'https://ripple.arsvine.com'),
+  maasp: resolveSiteOrigin('maasp', 'https://maasp.arsvine.com'),
+  auth: coreOrigins.auth,
+  content: coreOrigins.content,
+  console: coreOrigins.console,
+  cdn: coreOrigins.cdn,
+  dl: coreOrigins.dl,
+  status: coreOrigins.status,
+  api: coreOrigins.api,
+});
+
+export { coreOrigins, platformConfig };

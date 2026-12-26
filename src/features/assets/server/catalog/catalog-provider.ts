@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { cache } from 'react';
-import { readEnv } from '@/shared/config/env-provider';
+import { readEnv } from '@arsvine/sdk/env';
 import { parseCatalogSection, type ValidatedCatalogSection } from './catalog-validator';
 
 const CATALOG_DIRECTORY = 'realm/catalog';

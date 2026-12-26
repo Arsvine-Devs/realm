@@ -1,6 +1,6 @@
 // Published Content source for the Realm timeline.
 import type { TweetItem, TweetMonthGroup, TweetMonthGroupsPage } from '../model/types';
-import { readEnv } from '@/shared/config/env-provider';
+import { readEnv } from '@arsvine/sdk/env';
 import {
   fetchPublishedTweetIndex,
   fetchPublishedTweetMonth,

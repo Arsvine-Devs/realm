@@ -1,7 +1,8 @@
 // Next.js discovers this App Router convention file from src/.
 import { NextResponse, type NextRequest } from 'next/server';
+import { readEnv } from '@arsvine/sdk/env';
+import { readRequestContext } from '@arsvine/sdk/runtime';
 import { isProxyTrusted } from './shared/server/http';
-import { readEnv } from './shared/config/env-provider';
 import { isLocale, type Locale } from './app/i18n/config';
 import { ROUTE_LOCALE_HEADER } from './shared/contracts/locale';
 import {
@@ -31,7 +32,13 @@ function resolveCountry(request: NextRequest): {
     if (/^[A-Z]{2}$/.test(trimmed)) return { country: trimmed, overrideAction: 'set' };
     // 无效值：忽略，按未覆盖处理
   }
-  const geo = isProxyTrusted() ? (request.headers.get('cf-ipcountry')?.toUpperCase() ?? '') : '';
+  // Prefer Caddy's unified X-Ars-Edge context header (covers both Cloudflare and EdgeOne)
+  // before falling back to legacy cf-ipcountry when TRUST_PROXY is explicitly enabled.
+  const edgeContext = readRequestContext(request.headers);
+  const edgeCountry = edgeContext.edge !== 'unknown' ? edgeContext.country.toUpperCase() : '';
+  const geo =
+    edgeCountry ||
+    (isProxyTrusted() ? (request.headers.get('cf-ipcountry')?.toUpperCase() ?? '') : '');
   if (/^[A-Z]{2}$/.test(geo) && geo !== 'XX') return { country: geo, overrideAction: 'none' };
   const cookie = request.cookies.get(GEO_COOKIE)?.value?.toUpperCase() ?? '';
   return { country: cookie, overrideAction: 'none' };
@@ -115,7 +122,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // 匹配除 _next、API、静态文件以外的所有路径。文件级 bypass 在
+  // 匹配除 _next、_a、API、静态文件以外的所有路径。文件级 bypass 在
   // shouldBypass 中按扩展名兜底，这里只排除常见前缀以减少 proxy 调用。
-  matcher: ['/((?!_next|api|media(?:/|$)|.*\\.[a-z0-9]+$).*)'],
+  matcher: ['/((?!_next|api|_a(?:/|$)|media(?:/|$)|.*\\.[a-z0-9]+$).*)'],
 };
