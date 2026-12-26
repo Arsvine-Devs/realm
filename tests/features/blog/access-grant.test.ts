@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createAccessGrant,
@@ -8,106 +8,160 @@ import {
   hasValidAccessGrant,
   verifyAccessGrant,
 } from '@/shared/lib/content/access-grant';
+import { setRuntimeClientForTest } from '@/shared/server/runtime';
+import {
+  createFakeRuntimeClient,
+  type FakeRuntimeSpies,
+} from '@/../tests/shared/fakeRuntimeClient';
 
-const ORIGINAL_SECRET = process.env.ACCESS_GRANT_SECRET;
 const TEST_SECRET = 'test-access-grant-secret-do-not-use-in-prod';
 
+let fakeRuntime: FakeRuntimeSpies;
+
 beforeEach(() => {
-  process.env.ACCESS_GRANT_SECRET = TEST_SECRET;
+  fakeRuntime = createFakeRuntimeClient({
+    secrets: {
+      get: async (name) => {
+        if (name === 'ACCESS_GRANT_SECRET') return TEST_SECRET;
+        throw new Error(`Unexpected secret: ${name}`);
+      },
+    },
+  });
+  setRuntimeClientForTest(fakeRuntime.client);
 });
 
 afterEach(() => {
-  if (ORIGINAL_SECRET === undefined) {
-    delete process.env.ACCESS_GRANT_SECRET;
-  } else {
-    process.env.ACCESS_GRANT_SECRET = ORIGINAL_SECRET;
-  }
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  setRuntimeClientForTest(null);
 });
 
 describe('createAccessGrant / verifyAccessGrant', () => {
-  it('signs a valid grant for the matching group', () => {
-    const token = createAccessGrant('friends-a');
-    expect(verifyAccessGrant(token, 'friends-a')).toBe(true);
+  it('signs a valid grant for the matching group using runtime.secrets.get', async () => {
+    const token = await createAccessGrant('friends-a');
+    expect(await verifyAccessGrant(token, 'friends-a')).toBe(true);
+    expect(fakeRuntime.secrets.get).toHaveBeenCalledWith('ACCESS_GRANT_SECRET');
   });
 
-  it('rejects a grant when the group does not match', () => {
-    const token = createAccessGrant('friends-a');
-    expect(verifyAccessGrant(token, 'friends-b')).toBe(false);
+  it('caches ACCESS_GRANT_SECRET in memory for 5 minutes and clears on client reset', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2030-01-01T00:00:00.000Z'));
+
+    const token = await createAccessGrant('friends-a');
+    expect(await verifyAccessGrant(token, 'friends-a')).toBe(true);
+    expect(fakeRuntime.secrets.get).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(4 * 60 * 1000);
+    expect(await verifyAccessGrant(token, 'friends-a')).toBe(true);
+    expect(fakeRuntime.secrets.get).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(60 * 1000 + 1);
+    expect(await verifyAccessGrant(token, 'friends-a')).toBe(true);
+    expect(fakeRuntime.secrets.get).toHaveBeenCalledTimes(2);
+
+    setRuntimeClientForTest(fakeRuntime.client);
+    expect(await verifyAccessGrant(token, 'friends-a')).toBe(true);
+    expect(fakeRuntime.secrets.get).toHaveBeenCalledTimes(3);
   });
 
-  it('rejects a grant when the cookie value is missing', () => {
-    expect(verifyAccessGrant(undefined, 'friends-a')).toBe(false);
-    expect(verifyAccessGrant('', 'friends-a')).toBe(false);
+  it('rejects a grant when the group does not match', async () => {
+    const token = await createAccessGrant('friends-a');
+    expect(await verifyAccessGrant(token, 'friends-b')).toBe(false);
   });
 
-  it('rejects an expired grant', () => {
-    const token = createAccessGrant('friends-a', -1);
-    expect(verifyAccessGrant(token, 'friends-a')).toBe(false);
+  it('rejects a grant when the cookie value is missing without touching runtime secrets', async () => {
+    expect(await verifyAccessGrant(undefined, 'friends-a')).toBe(false);
+    expect(await verifyAccessGrant('', 'friends-a')).toBe(false);
+    expect(fakeRuntime.secrets.get).not.toHaveBeenCalled();
   });
 
-  it('rejects a tampered signature', () => {
-    const token = createAccessGrant('friends-a');
-    // base64url 末尾两字符是签名；把第一字符替换为不同的合法 base64url 字符
+  it('rejects an expired grant', async () => {
+    const token = await createAccessGrant('friends-a', -1);
+    expect(await verifyAccessGrant(token, 'friends-a')).toBe(false);
+  });
+
+  it('rejects a tampered signature', async () => {
+    const token = await createAccessGrant('friends-a');
     const tampered = token.slice(0, -1) + (token.endsWith('A') ? 'B' : 'A');
-    expect(verifyAccessGrant(tampered, 'friends-a')).toBe(false);
+    expect(await verifyAccessGrant(tampered, 'friends-a')).toBe(false);
   });
 
-  it('rejects a tampered payload (group swapped)', () => {
-    // 重新签发一个 friends-b 的 token，然后试图把它作为 friends-a 验过；
-    // 关键点是 payload 整体重写后 sig 必然不匹配 —— 即使手动修 group 也会被拒。
-    const original = createAccessGrant('friends-a');
+  it('rejects a tampered payload (group swapped)', async () => {
+    const original = await createAccessGrant('friends-a');
     const decoded = JSON.parse(Buffer.from(original, 'base64url').toString('utf8'));
     const tampered = Buffer.from(
       JSON.stringify({ ...decoded, group: 'friends-b' }),
       'utf8',
     ).toString('base64url');
-    expect(verifyAccessGrant(tampered, 'friends-a')).toBe(false);
-    expect(verifyAccessGrant(tampered, 'friends-b')).toBe(false);
+    expect(await verifyAccessGrant(tampered, 'friends-a')).toBe(false);
+    expect(await verifyAccessGrant(tampered, 'friends-b')).toBe(false);
   });
 
-  it('rejects corrupted base64url input', () => {
-    expect(verifyAccessGrant('!!!not-base64!!!', 'friends-a')).toBe(false);
-  });
+  it('rejects corrupted base64url and malformed payloads', async () => {
+    expect(await verifyAccessGrant('!!!not-base64!!!', 'friends-a')).toBe(false);
 
-  it('rejects a payload missing required fields', () => {
     const malformed = Buffer.from(JSON.stringify({ group: 'friends-a' }), 'utf8').toString(
       'base64url',
     );
-    expect(verifyAccessGrant(malformed, 'friends-a')).toBe(false);
-  });
+    expect(await verifyAccessGrant(malformed, 'friends-a')).toBe(false);
 
-  it('rejects a wrong-type payload (sig is a number)', () => {
     const wrong = Buffer.from(
       JSON.stringify({ group: 'friends-a', exp: Date.now() + 60_000, sig: 12345 }),
       'utf8',
     ).toString('base64url');
-    expect(verifyAccessGrant(wrong, 'friends-a')).toBe(false);
+    expect(await verifyAccessGrant(wrong, 'friends-a')).toBe(false);
   });
 
-  it('throws when ACCESS_GRANT_SECRET is missing on sign', () => {
-    delete process.env.ACCESS_GRANT_SECRET;
-    expect(() => createAccessGrant('friends-a')).toThrow(/Missing ACCESS_GRANT_SECRET/);
+  it('fails closed when ACCESS_GRANT_SECRET cannot be resolved', async () => {
+    const token = await createAccessGrant('friends-a');
+
+    const failing = createFakeRuntimeClient({
+      secrets: {
+        get: async () => {
+          throw new Error('Runtime gateway GET /v1/secrets/ACCESS_GRANT_SECRET failed: 503');
+        },
+      },
+    });
+    setRuntimeClientForTest(failing.client);
+
+    await expect(createAccessGrant('friends-a')).rejects.toThrow(/503/);
+    await expect(createAccessGrantCookie('friends-a')).rejects.toThrow(/503/);
+    expect(await verifyAccessGrant(token, 'friends-a')).toBe(false);
   });
 
-  it('rejects a grant signed with a different secret', () => {
-    const token = createAccessGrant('friends-a');
-    process.env.ACCESS_GRANT_SECRET = 'rotated-secret';
-    expect(verifyAccessGrant(token, 'friends-a')).toBe(false);
-    process.env.ACCESS_GRANT_SECRET = TEST_SECRET;
-    expect(verifyAccessGrant(token, 'friends-a')).toBe(true);
+  it('rejects when runtime.secrets.get returns an empty secret', async () => {
+    const empty = createFakeRuntimeClient({
+      secrets: { get: async () => '   ' },
+    });
+    setRuntimeClientForTest(empty.client);
+
+    await expect(createAccessGrant('friends-a')).rejects.toThrow(/ACCESS_GRANT_SECRET/);
+  });
+
+  it('rejects a grant signed with a different secret after rotation', async () => {
+    const token = await createAccessGrant('friends-a');
+
+    const rotated = createFakeRuntimeClient({
+      secrets: { get: async () => 'rotated-secret' },
+    });
+    setRuntimeClientForTest(rotated.client);
+    expect(await verifyAccessGrant(token, 'friends-a')).toBe(false);
+
+    setRuntimeClientForTest(fakeRuntime.client);
+    expect(await verifyAccessGrant(token, 'friends-a')).toBe(true);
   });
 });
 
 describe('hasValidAccessGrant', () => {
-  it('reads the grant from the cookies bag', () => {
-    const token = createAccessGrant('friends-a');
-    expect(hasValidAccessGrant({ cookies: { arsvine_post_access: token } }, 'friends-a')).toBe(
-      true,
-    );
+  it('reads the grant from the cookies bag', async () => {
+    const token = await createAccessGrant('friends-a');
+    expect(
+      await hasValidAccessGrant({ cookies: { arsvine_post_access: token } }, 'friends-a'),
+    ).toBe(true);
   });
 
-  it('returns false when the cookie is absent', () => {
-    expect(hasValidAccessGrant({ cookies: {} }, 'friends-a')).toBe(false);
+  it('returns false when the cookie is absent', async () => {
+    expect(await hasValidAccessGrant({ cookies: {} }, 'friends-a')).toBe(false);
   });
 
   it('exposes a stable cookie name', () => {
@@ -116,8 +170,8 @@ describe('hasValidAccessGrant', () => {
 });
 
 describe('access grant cookie serialization', () => {
-  it('builds a cookie with HttpOnly, SameSite=Lax, Path=/', () => {
-    const cookie = createAccessGrantCookie('friends-a', 60_000);
+  it('builds a cookie with HttpOnly, SameSite=Lax, Path=/', async () => {
+    const cookie = await createAccessGrantCookie('friends-a', 60_000);
     expect(cookie).toMatch(/^arsvine_post_access=/);
     expect(cookie).toContain('Path=/');
     expect(cookie).toContain('HttpOnly');
@@ -125,22 +179,21 @@ describe('access grant cookie serialization', () => {
     expect(cookie).toContain('Max-Age=60');
   });
 
-  it('omits Secure in non-production', () => {
+  it('omits Secure in non-production', async () => {
     const previous = process.env['NODE_ENV'];
-    // ProcessEnv 字段在 TS 类型里是 readonly；测试临时改 NODE_ENV 触发 secure 开关。
     (process.env as Record<string, string | undefined>)['NODE_ENV'] = 'development';
     try {
-      expect(createAccessGrantCookie('friends-a')).not.toContain('Secure');
+      expect(await createAccessGrantCookie('friends-a')).not.toContain('Secure');
     } finally {
       (process.env as Record<string, string | undefined>)['NODE_ENV'] = previous;
     }
   });
 
-  it('emits Secure in production', () => {
+  it('emits Secure in production', async () => {
     const previous = process.env['NODE_ENV'];
     (process.env as Record<string, string | undefined>)['NODE_ENV'] = 'production';
     try {
-      expect(createAccessGrantCookie('friends-a')).toContain('Secure');
+      expect(await createAccessGrantCookie('friends-a')).toContain('Secure');
     } finally {
       (process.env as Record<string, string | undefined>)['NODE_ENV'] = previous;
     }

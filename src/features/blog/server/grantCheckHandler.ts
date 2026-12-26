@@ -1,7 +1,7 @@
 import { hasValidAccessGrant } from '@/shared/lib/content/access-grant';
 import { jsonResponse, parseCookieHeader } from '@/shared/server/http';
 
-export default function handler(request: Request) {
+export default async function handler(request: Request) {
   const group = new URL(request.url).searchParams.get('group')?.trim() ?? '';
   if (!group) {
     return jsonResponse(
@@ -13,7 +13,7 @@ export default function handler(request: Request) {
     );
   }
 
-  const granted = hasValidAccessGrant(
+  const granted = await hasValidAccessGrant(
     {
       cookies: parseCookieHeader(request.headers.get('cookie')),
     },

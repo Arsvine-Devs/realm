@@ -1,92 +1,164 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  ContentServiceError,
+  fetchProtectedAsset,
   fetchPublishedBlogIndex,
+  fetchPublishedPostEntry,
   fetchPublishedPostVariant,
+  fetchPublishedTweetIndex,
+  fetchPublishedTweetMonth,
 } from '@/shared/lib/content/content-api';
+import { setRuntimeClientForTest } from '@/shared/server/runtime';
+import {
+  createFakeRuntimeClient,
+  type FakeRuntimeSpies,
+} from '@/../tests/shared/fakeRuntimeClient';
 
-const fetchMock = vi.fn<typeof fetch>();
+let fakeRuntime: FakeRuntimeSpies;
+let fetchSpy: ReturnType<typeof vi.fn<typeof fetch>>;
 
 beforeEach(() => {
-  vi.stubGlobal('fetch', fetchMock);
-  vi.stubEnv('AUTH_ORIGIN', undefined);
-  vi.stubEnv('AUTH_INTERNAL_ORIGIN', undefined);
-  vi.stubEnv('CONTENT_ORIGIN', undefined);
-  vi.stubEnv('CONTENT_INTERNAL_ORIGIN', undefined);
-  vi.stubEnv('CONTENT_SERVICE_CLIENT_ID', 'realm-reader');
-  vi.stubEnv('CONTENT_SERVICE_CLIENT_SECRET', 'reader-secret');
+  fetchSpy = vi.fn<typeof fetch>(() => {
+    throw new Error('Unexpected direct global fetch call');
+  });
+  vi.stubGlobal('fetch', fetchSpy);
+  fakeRuntime = createFakeRuntimeClient();
+  setRuntimeClientForTest(fakeRuntime.client);
 });
 
 afterEach(() => {
-  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  fetchMock.mockReset();
+  setRuntimeClientForTest(null);
 });
 
-function jsonResponse(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
+describe('published Content client via @arsvine/sdk/runtime', () => {
+  it('reads blog index exclusively through runtime.content.listPosts', async () => {
+    fakeRuntime.content.listPosts.mockResolvedValue({ posts: [] });
+
+    await expect(fetchPublishedBlogIndex()).resolves.toEqual({ posts: [] });
+    expect(fakeRuntime.content.listPosts).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
-}
 
-describe('published Content client', () => {
-  it('reads public data from the source-controlled Content origin', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ posts: [] }));
-
-    await expect(fetchPublishedBlogIndex()).resolves.toEqual({
-      posts: [],
+  it('reads a single post entry and maps runtime 404 errors to null', async () => {
+    fakeRuntime.content.getPost.mockResolvedValueOnce({
+      post: {
+        slug: 'hello',
+        date: '2026-06-01',
+        updatedAt: '2026-06-01T00:00:00Z',
+        tags: [],
+        pinned: false,
+        access: { mode: 'public' },
+        availableLocales: ['en'],
+      },
     });
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://content.arsvine.com/v1/posts',
-      expect.objectContaining({
-        cache: 'no-store',
-        headers: expect.any(Headers),
-      }),
+    const entry = await fetchPublishedPostEntry('hello');
+    expect(entry?.slug).toBe('hello');
+    expect(fakeRuntime.content.getPost).toHaveBeenCalledWith('hello');
+
+    fakeRuntime.content.getPost.mockRejectedValueOnce(
+      new Error('Runtime gateway GET /v1/content/posts/missing failed: 404'),
     );
-    expect(fetchMock.mock.calls[0]?.[1]?.next).toBeUndefined();
+    await expect(fetchPublishedPostEntry('missing')).resolves.toBeNull();
   });
 
-  it('uses the public preview audience over private Auth and Content transports', async () => {
-    vi.stubEnv('AUTH_ORIGIN', 'https://auth-preview.arsvine.com');
-    vi.stubEnv('AUTH_INTERNAL_ORIGIN', 'http://127.0.0.1:44002');
-    vi.stubEnv('CONTENT_ORIGIN', 'https://content-preview.arsvine.com');
-    vi.stubEnv('CONTENT_INTERNAL_ORIGIN', 'http://127.0.0.1:44001');
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({ access_token: 'service-token', expires_in: 300 }))
-      .mockResolvedValueOnce(
-        jsonResponse({
-          variant: {
-            slug: 'private-post',
-            locale: 'zh-CN',
-            bodyMarkdown: '# private',
-            assets: {},
-          },
-        }),
-      );
+  it('reads public and protected post variants through runtime.content.getVariant and enforces group match', async () => {
+    fakeRuntime.content.getVariant.mockResolvedValueOnce({
+      variant: {
+        slug: 'private-post',
+        locale: 'zh-CN',
+        access: { mode: 'totp', group: 'friends' },
+        bodyMarkdown: '# private',
+        assets: {},
+      },
+    });
 
     await expect(
-      fetchPublishedPostVariant('private-post', 'zh-CN', { accessGroup: 'test-group' }),
+      fetchPublishedPostVariant('private-post', 'zh-CN', { accessGroup: 'friends' }),
     ).resolves.toMatchObject({ bodyMarkdown: '# private' });
+    expect(fakeRuntime.content.getVariant).toHaveBeenCalledWith('private-post', 'zh-CN');
+    expect(fetchSpy).not.toHaveBeenCalled();
 
-    const [tokenUrl, tokenInit] = fetchMock.mock.calls[0] ?? [];
-    expect(tokenUrl).toBe('http://127.0.0.1:44002/api/auth/oauth2/token');
-    expect(tokenInit?.method).toBe('POST');
-    expect(new Headers(tokenInit?.headers).get('Authorization')).toBe(
-      `Basic ${Buffer.from('realm-reader:reader-secret', 'utf8').toString('base64')}`,
-    );
-    expect(new URLSearchParams(String(tokenInit?.body)).get('scope')).toBe(
-      'content:protected:read',
-    );
-    expect(new URLSearchParams(String(tokenInit?.body)).get('resource')).toBe(
-      'https://content-preview.arsvine.com',
-    );
+    fakeRuntime.content.getVariant.mockResolvedValueOnce({
+      variant: {
+        slug: 'private-post',
+        locale: 'zh-CN',
+        access: { mode: 'totp', group: 'friends' },
+        bodyMarkdown: '# private',
+        assets: {},
+      },
+    });
+    await expect(fetchPublishedPostVariant('private-post', 'zh-CN')).rejects.toMatchObject<
+      Partial<ContentServiceError>
+    >({
+      name: 'ContentServiceError',
+      status: 403,
+    });
 
-    const [contentUrl, contentInit] = fetchMock.mock.calls[1] ?? [];
-    expect(contentUrl).toBe('http://127.0.0.1:44001/v1/internal/posts/private-post/variants/zh-CN');
-    expect(new Headers(contentInit?.headers).get('Authorization')).toBe('Bearer service-token');
-    expect(new Headers(contentInit?.headers).get('X-Content-Access-Group')).toBe('test-group');
-    expect(contentInit?.cache).toBe('no-store');
-    expect(contentInit?.next?.tags).toBeUndefined();
+    fakeRuntime.content.getVariant.mockRejectedValueOnce(
+      new Error('Runtime gateway GET /v1/content/posts/missing/variants/en failed: 404'),
+    );
+    await expect(fetchPublishedPostVariant('missing', 'en')).rejects.toMatchObject<
+      Partial<ContentServiceError>
+    >({
+      name: 'ContentServiceError',
+      status: 404,
+    });
+  });
+
+  it('streams protected assets through runtime.content.streamAsset with Range forwarding', async () => {
+    const controller = new AbortController();
+    fakeRuntime.content.streamAsset.mockResolvedValueOnce({
+      status: 206,
+      contentType: 'image/png',
+      contentRange: 'bytes 0-2/21',
+      body: Buffer.from([1, 2, 3]),
+    });
+
+    const asset = await fetchProtectedAsset('private-post', 'asset-1', {
+      range: 'bytes=0-2',
+      signal: controller.signal,
+    });
+    expect(fakeRuntime.content.streamAsset).toHaveBeenCalledWith(
+      'private-post',
+      'asset-1',
+      'bytes=0-2',
+    );
+    expect(asset.status).toBe(206);
+    expect(asset.contentRange).toBe('bytes 0-2/21');
+    expect(Array.from(asset.body)).toEqual([1, 2, 3]);
+
+    controller.abort(new DOMException('Aborted', 'AbortError'));
+    await expect(
+      fetchProtectedAsset('private-post', 'asset-1', { range: null, signal: controller.signal }),
+    ).rejects.toThrow();
+  });
+
+  it('reads tweet index and months via runtime.content and maps 404 month to empty array', async () => {
+    fakeRuntime.content.listTweetMonths.mockResolvedValueOnce({
+      months: [{ month: '2026-07', count: 2, updatedAt: '2026-07-01T00:00:00Z' }],
+    });
+    await expect(fetchPublishedTweetIndex()).resolves.toEqual({
+      months: [{ month: '2026-07', count: 2, updatedAt: '2026-07-01T00:00:00Z' }],
+    });
+
+    fakeRuntime.content.getTweetMonth.mockResolvedValueOnce({
+      month: '2026-07',
+      tweets: [{ id: '1' }],
+    });
+    await expect(fetchPublishedTweetMonth('2026-07')).resolves.toEqual({
+      month: '2026-07',
+      tweets: [{ id: '1' }],
+    });
+
+    fakeRuntime.content.getTweetMonth.mockRejectedValueOnce(
+      new Error('Runtime gateway GET /v1/content/tweets/months/2020-01 failed: 404'),
+    );
+    await expect(fetchPublishedTweetMonth('2020-01')).resolves.toEqual({
+      month: '2020-01',
+      tweets: [],
+    });
   });
 });

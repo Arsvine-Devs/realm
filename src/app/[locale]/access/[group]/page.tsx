@@ -4,10 +4,11 @@ import { notFound, redirect } from 'next/navigation';
 import AccessPage from '@/features/blog/ui/blog/AccessPage';
 import { getAccessGrantCookieName, verifyAccessGrant } from '@/shared/lib/content/access-grant';
 import { normalizeNextPath } from '@/shared/lib/content/access-api';
-import { getTotpGroup } from '@/shared/lib/content/totp';
 import { loadMessages } from '@/app/i18n/data';
 import type { Locale } from '@/app/i18n/config';
 import { localizedMetadata } from '@/app/metadata';
+
+const SAFE_GROUP_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 
 export const dynamic = 'force-dynamic';
 export async function generateMetadata({
@@ -34,9 +35,10 @@ export default async function Access({
 }) {
   const { locale, group } = await params;
   const { next } = await searchParams;
-  if (!group || !getTotpGroup(group)) notFound();
+  const normalizedGroup = group.trim();
+  if (!SAFE_GROUP_PATTERN.test(normalizedGroup)) notFound();
   const nextPath = typeof next === 'string' ? normalizeNextPath(next) : `/${locale}/content#blog`;
   const grant = (await cookies()).get(getAccessGrantCookieName())?.value;
-  if (verifyAccessGrant(grant, group)) redirect(nextPath);
-  return <AccessPage locale={locale} group={group} nextPath={nextPath} />;
+  if (await verifyAccessGrant(grant, normalizedGroup)) redirect(nextPath);
+  return <AccessPage locale={locale} group={normalizedGroup} nextPath={nextPath} />;
 }

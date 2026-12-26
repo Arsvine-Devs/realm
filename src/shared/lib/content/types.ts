@@ -33,14 +33,3 @@ export interface ContentTweetIndexItem {
   count: number;
   updatedAt: string;
 }
-
-interface TotpSecretSet {
-  current: string;
-  previous?: string[];
-}
-
-export interface TotpGroupConfig extends TotpSecretSet {
-  period?: number;
-  digits?: number;
-  window?: number;
-}

@@ -1,9 +1,10 @@
-import { Redis } from 'ioredis';
-import { readEnv } from '@arsvine/sdk/env';
+import { NotProvisionedError } from '@arsvine/sdk/runtime';
 
-type Bucket = {
-  count: number;
-  resetAt: number;
+import { getRuntimeClient, getRuntimeClientGeneration } from '@/shared/server/runtime';
+
+type LocalBucket = {
+  hits: number[];
+  expiresAt: number;
 };
 
 type LimiterDecision = {
@@ -12,85 +13,79 @@ type LimiterDecision = {
   retryAfterMs: number;
 };
 
-const buckets = new Map<string, Bucket>();
+const MAX_LOCAL_BUCKETS = 2048;
 const LOCAL_CLEANUP_INTERVAL_MS = 60_000;
+
+const localBuckets = new Map<string, LocalBucket>();
+let localBucketGeneration = -1;
 let nextLocalCleanupAt = 0;
 
-const REDIS_URL = readEnv('REDIS_URL');
-let redisClient: Redis | null = null;
+function isNotProvisionedError(error: unknown): boolean {
+  return (
+    error instanceof NotProvisionedError ||
+    (error instanceof Error && error.name === 'NotProvisionedError')
+  );
+}
 
-function getRedis(): Redis | null {
-  if (!REDIS_URL) return null;
-  if (!redisClient) {
-    redisClient = new Redis(REDIS_URL, {
-      lazyConnect: true,
-      connectTimeout: 1000,
-      commandTimeout: 1500,
-      maxRetriesPerRequest: 1,
-      keyPrefix: readEnv('REDIS_KEY_PREFIX') ?? 'realm:production:',
-    });
-    redisClient.on('error', () => {});
+function pruneExpiredLocalBuckets(now: number) {
+  for (const [bucketKey, bucket] of localBuckets) {
+    if (bucket.expiresAt <= now) {
+      localBuckets.delete(bucketKey);
+    }
   }
-  return redisClient;
 }
 
-export function isRateLimitPersistent(): boolean {
-  return Boolean(REDIS_URL);
-}
+function localSlidingWindowEnforce(key: string, limit: number, windowMs: number): LimiterDecision {
+  const generation = getRuntimeClientGeneration();
+  if (localBucketGeneration !== generation) {
+    localBuckets.clear();
+    nextLocalCleanupAt = 0;
+    localBucketGeneration = generation;
+  }
 
-function localEnforce(key: string, limit: number, windowMs: number): LimiterDecision {
   const now = Date.now();
   if (now >= nextLocalCleanupAt) {
-    for (const [bucketKey, bucket] of buckets) {
-      if (bucket.resetAt <= now) buckets.delete(bucketKey);
-    }
+    pruneExpiredLocalBuckets(now);
     nextLocalCleanupAt = now + LOCAL_CLEANUP_INTERVAL_MS;
   }
-  const current = buckets.get(key);
 
-  if (!current || current.resetAt <= now) {
-    buckets.set(key, { count: 1, resetAt: now + windowMs });
-    return { ok: true, remaining: limit - 1, retryAfterMs: windowMs };
-  }
+  const cutoff = now - windowMs;
+  const existing = localBuckets.get(key);
+  const activeHits = existing ? existing.hits.filter((timestamp) => timestamp > cutoff) : [];
 
-  if (current.count >= limit) {
+  if (activeHits.length >= limit) {
+    const oldestHit = activeHits[0] ?? now;
+    const newestHit = activeHits[activeHits.length - 1] ?? now;
+    if (activeHits.length > 0) {
+      localBuckets.delete(key);
+      localBuckets.set(key, { hits: activeHits, expiresAt: newestHit + windowMs });
+    }
     return {
       ok: false,
       remaining: 0,
-      retryAfterMs: Math.max(0, current.resetAt - now),
+      retryAfterMs: Math.max(0, oldestHit + windowMs - now),
     };
   }
 
-  current.count += 1;
-  buckets.set(key, current);
+  if (!existing && localBuckets.size >= MAX_LOCAL_BUCKETS) {
+    pruneExpiredLocalBuckets(now);
+    if (localBuckets.size >= MAX_LOCAL_BUCKETS) {
+      const oldestKey = localBuckets.keys().next().value;
+      if (oldestKey !== undefined) {
+        localBuckets.delete(oldestKey);
+      }
+    }
+  }
+
+  activeHits.push(now);
+  const oldestHit = activeHits[0] ?? now;
+  localBuckets.delete(key);
+  localBuckets.set(key, { hits: activeHits, expiresAt: now + windowMs });
+
   return {
     ok: true,
-    remaining: Math.max(0, limit - current.count),
-    retryAfterMs: Math.max(0, current.resetAt - now),
-  };
-}
-
-const LIMIT_SCRIPT = `
-  local count = redis.call('INCR', KEYS[1])
-  local ttl = redis.call('PTTL', KEYS[1])
-  if ttl < 0 then
-    redis.call('PEXPIRE', KEYS[1], ARGV[1])
-    ttl = tonumber(ARGV[1])
-  end
-  return { count, ttl }
-`;
-
-async function redisEnforce(
-  redis: Redis,
-  key: string,
-  limit: number,
-  windowMs: number,
-): Promise<LimiterDecision> {
-  const [count, ttl] = (await redis.eval(LIMIT_SCRIPT, 1, key, windowMs)) as [number, number];
-  return {
-    ok: count <= limit,
-    remaining: Math.max(0, limit - count),
-    retryAfterMs: Math.max(0, ttl),
+    remaining: Math.max(0, limit - activeHits.length),
+    retryAfterMs: Math.max(0, oldestHit + windowMs - now),
   };
 }
 
@@ -99,14 +94,17 @@ export async function enforceRateLimit(
   limit: number,
   windowMs: number,
 ): Promise<LimiterDecision> {
-  const redis = getRedis();
-  if (!redis) {
-    return localEnforce(key, limit, windowMs);
-  }
   try {
-    return await redisEnforce(redis, key, limit, windowMs);
-  } catch {
-    console.error('[rate-limit] Valkey unavailable; using the local rate limit');
-    return localEnforce(key, limit, windowMs);
+    const result = await getRuntimeClient().rateLimit.check(key, limit, windowMs);
+    return {
+      ok: result.allowed,
+      remaining: Math.max(0, result.remaining),
+      retryAfterMs: Math.max(0, result.resetAt - Date.now()),
+    };
+  } catch (error) {
+    if (isNotProvisionedError(error)) {
+      return localSlidingWindowEnforce(key, limit, windowMs);
+    }
+    throw error;
   }
 }

@@ -23,8 +23,11 @@ describe('sync-env-files script', () => {
         'LEGACY_PUBLIC_ASSET_ORIGIN=https://cdn.arsvine.com',
         'GITHUB_READ_TOKEN=retired-token',
         'REVALIDATE_SECRET=retired-secret',
-        'ACCESS_GRANT_SECRET=my-secret',
+        'VISITOR_STATS_SECRET=my-secret',
+        'TRUST_PROXY=1',
+        'ACCESS_GRANT_SECRET=retired-grant-secret',
         'TOTP_GROUPS_JSON=\'{"friends-a":{"current":"abc"}}\'',
+        'REDIS_URL=redis://valkey:6379/2',
       ].join('\n'),
       'utf-8',
     );
@@ -48,8 +51,11 @@ describe('sync-env-files script', () => {
 
     expect(localOutput).toContain('PORT=4000');
     expect(localOutput).not.toContain('NEXT_PUBLIC_SITE_URL=https://dev.arsvine.com');
-    expect(localOutput).toContain('ACCESS_GRANT_SECRET=my-secret');
-    expect(localOutput).toContain('TOTP_GROUPS_JSON=\'{"friends-a":{"current":"abc"}}\'');
+    expect(localOutput).toContain('VISITOR_STATS_SECRET=my-secret');
+    expect(localOutput).toContain('TRUST_PROXY=1');
+    expect(localOutput).not.toContain('ACCESS_GRANT_SECRET=');
+    expect(localOutput).not.toContain('TOTP_GROUPS_JSON=');
+    expect(localOutput).not.toContain('REDIS_URL=');
     expect(localOutput).not.toContain('NEXT_PUBLIC_CDN_BASE=');
     expect(localOutput).toContain('ANALYZE=');
     expect(localOutput).not.toContain('NEXT_BUILD_DIR=');

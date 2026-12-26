@@ -1,24 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const { getBlogPostEntryMock, getPostBySlugAndContentLocaleMock, hasValidAccessGrantMock } =
-  vi.hoisted(() => ({
-    getBlogPostEntryMock: vi.fn(),
-    getPostBySlugAndContentLocaleMock: vi.fn(),
-    hasValidAccessGrantMock: vi.fn(),
-  }));
-
-vi.mock('@/features/blog/server/blog', () => ({
-  getBlogPostEntry: getBlogPostEntryMock,
-  getPostBySlugAndContentLocale: getPostBySlugAndContentLocaleMock,
-  isBlogContentLocale: (value: unknown) =>
-    typeof value === 'string' && ['zh-CN', 'zh-TW', 'en', 'ja', 'ru', 'fr'].includes(value),
-}));
-
-vi.mock('@/shared/lib/content/access-grant', () => ({
-  hasValidAccessGrant: hasValidAccessGrantMock,
-}));
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import handler from '@/features/blog/server/postVariantHandler';
+import { createAccessGrant } from '@/shared/lib/content/access-grant';
+import { setRuntimeClientForTest } from '@/shared/server/runtime';
+import {
+  createFakeRuntimeClient,
+  type FakeRuntimeSpies,
+} from '@/../tests/shared/fakeRuntimeClient';
+
+const TEST_SECRET = 'post-variant-test-secret';
+let fakeRuntime: FakeRuntimeSpies;
 
 function createRequest(cookie?: string) {
   return new Request('https://arsvine.com/api/post-variant?locale=zh-CN&slug=protected-post', {
@@ -26,20 +17,40 @@ function createRequest(cookie?: string) {
   });
 }
 
+function makeProtectedIndex(group = 'family') {
+  return {
+    posts: [
+      {
+        slug: 'protected-post',
+        date: '2026-06-08',
+        updatedAt: '2026-06-08T00:00:00Z',
+        tags: [],
+        pinned: false,
+        access: { mode: 'totp', group },
+        availableLocales: ['zh-CN'],
+      },
+    ],
+  };
+}
+
 describe('/api/post-variant', () => {
   beforeEach(() => {
-    getBlogPostEntryMock.mockReset();
-    getPostBySlugAndContentLocaleMock.mockReset();
-    hasValidAccessGrantMock.mockReset();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    fakeRuntime = createFakeRuntimeClient({
+      secrets: { get: async () => TEST_SECRET },
+      content: {
+        listPosts: async () => makeProtectedIndex('family'),
+      },
+    });
+    setRuntimeClientForTest(fakeRuntime.client);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setRuntimeClientForTest(null);
   });
 
   it('rejects unauthorized protected requests before fetching article content', async () => {
-    getBlogPostEntryMock.mockResolvedValue({
-      slug: 'protected-post',
-      access: { mode: 'totp', group: 'family' },
-    });
-    hasValidAccessGrantMock.mockReturnValue(false);
-
     const response = await handler(createRequest());
     const body = await response.json();
 
@@ -48,39 +59,31 @@ describe('/api/post-variant', () => {
       ok: false,
       error: { code: 'FORBIDDEN', message: 'Access grant required.' },
     });
-    expect(getPostBySlugAndContentLocaleMock).not.toHaveBeenCalled();
+    expect(fakeRuntime.content.getVariant).not.toHaveBeenCalled();
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
     expect(response.headers.get('Vary')).toBe('Cookie');
   });
 
   it('allows protected content only after a valid access grant', async () => {
-    getBlogPostEntryMock.mockResolvedValue({
-      slug: 'protected-post',
-      access: { mode: 'totp', group: 'family' },
-    });
-    hasValidAccessGrantMock.mockReturnValue(true);
-    getPostBySlugAndContentLocaleMock.mockResolvedValue({
-      meta: {
+    const token = await createAccessGrant('family');
+    fakeRuntime.content.getVariant.mockResolvedValue({
+      variant: {
         slug: 'protected-post',
+        locale: 'zh-CN',
         title: 'Protected Post',
-        date: '2026-06-08',
         excerpt: 'Secret',
         tags: [],
-        readingMinutes: 1,
+        date: '2026-06-08',
         access: { mode: 'totp', group: 'family' },
+        bodyMarkdown: '# secret',
+        assets: {},
       },
-      content: '# secret',
-      assets: {},
     });
 
-    const response = await handler(createRequest('arsvine_post_access=signed-token'));
+    const response = await handler(createRequest(`arsvine_post_access=${token}`));
 
     expect(response.status).toBe(200);
-    expect(getPostBySlugAndContentLocaleMock).toHaveBeenCalledWith(
-      'protected-post',
-      'zh-CN',
-      'family',
-    );
+    expect(fakeRuntime.content.getVariant).toHaveBeenCalledWith('protected-post', 'zh-CN');
     expect(await response.json()).toMatchObject({
       ok: true,
       bodyDocument: { markdown: '# secret', assets: {} },
@@ -88,16 +91,41 @@ describe('/api/post-variant', () => {
   });
 
   it('checks the access group returned with the body if publication changed during the request', async () => {
-    getBlogPostEntryMock.mockResolvedValue({ access: { mode: 'totp', group: 'old-group' } });
-    hasValidAccessGrantMock.mockImplementation((_, group) => group === 'old-group');
-    getPostBySlugAndContentLocaleMock.mockResolvedValue({
-      meta: { access: { mode: 'totp', group: 'new-group' } },
-      content: '# secret',
+    fakeRuntime.content.listPosts.mockResolvedValue(makeProtectedIndex('old-group'));
+    const token = await createAccessGrant('old-group');
+    fakeRuntime.content.getVariant.mockResolvedValue({
+      variant: {
+        slug: 'protected-post',
+        locale: 'zh-CN',
+        access: { mode: 'totp', group: 'new-group' },
+        bodyMarkdown: '# secret',
+        assets: {},
+      },
     });
 
-    const response = await handler(createRequest('arsvine_post_access=signed-token'));
+    const response = await handler(createRequest(`arsvine_post_access=${token}`));
 
     expect(response.status).toBe(403);
     expect(await response.text()).not.toContain('# secret');
+  });
+
+  it('fails closed with 403 when ACCESS_GRANT_SECRET cannot be resolved', async () => {
+    const token = await createAccessGrant('family');
+    const failing = createFakeRuntimeClient({
+      secrets: {
+        get: async () => {
+          throw new Error('Runtime gateway GET /v1/secrets/ACCESS_GRANT_SECRET failed: 503');
+        },
+      },
+      content: {
+        listPosts: async () => makeProtectedIndex('family'),
+      },
+    });
+    setRuntimeClientForTest(failing.client);
+
+    const response = await handler(createRequest(`arsvine_post_access=${token}`));
+
+    expect(response.status).toBe(403);
+    expect(failing.content.getVariant).not.toHaveBeenCalled();
   });
 });

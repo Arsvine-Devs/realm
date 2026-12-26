@@ -1,76 +1,154 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const { currentPost, hasGrant, readAsset } = vi.hoisted(() => ({
-  currentPost: vi.fn(),
-  hasGrant: vi.fn(),
-  readAsset: vi.fn(),
-}));
-
-vi.mock('@/shared/lib/content/content-api', () => ({
-  fetchPublishedPostEntry: currentPost,
-  fetchProtectedAsset: readAsset,
-}));
-vi.mock('@/shared/lib/content/access-grant', () => ({ hasValidAccessGrant: hasGrant }));
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { GET } from '@/app/api/post-asset/[slug]/[id]/route';
+import { createAccessGrant } from '@/shared/lib/content/access-grant';
+import { setRuntimeClientForTest } from '@/shared/server/runtime';
+import {
+  createFakeRuntimeClient,
+  type FakeRuntimeSpies,
+} from '@/../tests/shared/fakeRuntimeClient';
 
+const TEST_SECRET = 'post-asset-test-secret';
 const id = '11111111-2222-4333-a444-555555555555';
 const slug = 'private-post';
 const path = `https://arsvine.com/api/post-asset/${slug}/${id}`;
 const context = { params: Promise.resolve({ slug, id }) };
 
+let fakeRuntime: FakeRuntimeSpies;
+
 beforeEach(() => {
-  vi.resetAllMocks();
-  currentPost.mockResolvedValue({ access: { mode: 'totp', group: 'readers' } });
+  fakeRuntime = createFakeRuntimeClient({
+    secrets: { get: async () => TEST_SECRET },
+    content: {
+      getPost: async () => ({
+        post: {
+          slug,
+          date: '2026-06-08',
+          updatedAt: '2026-06-08T00:00:00Z',
+          tags: [],
+          pinned: false,
+          access: { mode: 'totp', group: 'readers' },
+          availableLocales: ['en'],
+        },
+      }),
+    },
+  });
+  setRuntimeClientForTest(fakeRuntime.client);
+});
+
+afterEach(() => {
+  setRuntimeClientForTest(null);
 });
 
 describe('protected post media', () => {
-  it('checks the current group before issuing a media request', async () => {
-    hasGrant.mockReturnValue(false);
+  it('returns 403 without a valid arsvine_post_access cookie before streaming', async () => {
     const response = await GET(new Request(path), context);
     expect(response.status).toBe(403);
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
     expect(response.headers.get('Vary')).toBe('Cookie');
-    expect(readAsset).not.toHaveBeenCalled();
+    expect(response.headers.get('Content-Security-Policy')).toBe("default-src 'none'; sandbox");
+    expect(fakeRuntime.content.streamAsset).not.toHaveBeenCalled();
   });
 
-  it('passes the verified group and preserves partial response headers', async () => {
-    hasGrant.mockReturnValue(true);
-    readAsset.mockResolvedValue(
-      new Response(new Uint8Array([1, 2, 3]), {
-        status: 206,
-        headers: {
-          'Content-Type': 'image/png',
-          'Content-Range': 'bytes 0-2/21',
-          'Accept-Ranges': 'bytes',
+  it('fails closed with 403 when ACCESS_GRANT_SECRET resolution fails', async () => {
+    const token = await createAccessGrant('readers');
+    const failing = createFakeRuntimeClient({
+      secrets: {
+        get: async () => {
+          throw new Error('Runtime gateway GET /v1/secrets/ACCESS_GRANT_SECRET failed: 503');
         },
-      }),
+      },
+      content: {
+        getPost: fakeRuntime.content.getPost,
+      },
+    });
+    setRuntimeClientForTest(failing.client);
+
+    const response = await GET(
+      new Request(path, { headers: { Cookie: `arsvine_post_access=${token}` } }),
+      context,
     );
+    expect(response.status).toBe(403);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(response.headers.get('Content-Security-Policy')).toBe("default-src 'none'; sandbox");
+    expect(failing.content.streamAsset).not.toHaveBeenCalled();
+  });
+
+  it('streams a full 200 asset with security headers when authorized', async () => {
+    const token = await createAccessGrant('readers');
+    fakeRuntime.content.streamAsset.mockResolvedValue({
+      status: 200,
+      contentType: 'image/webp',
+      body: Buffer.from([10, 20, 30, 40]),
+    });
+
+    const response = await GET(
+      new Request(path, { headers: { Cookie: `arsvine_post_access=${token}` } }),
+      context,
+    );
+    expect(fakeRuntime.content.streamAsset).toHaveBeenCalledWith(slug, id, undefined);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toBe('image/webp');
+    expect(response.headers.get('Content-Length')).toBe('4');
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(response.headers.get('Content-Security-Policy')).toBe("default-src 'none'; sandbox");
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([10, 20, 30, 40]));
+  });
+
+  it('forwards Range and preserves 206 partial response headers', async () => {
+    const token = await createAccessGrant('readers');
+    fakeRuntime.content.streamAsset.mockResolvedValue({
+      status: 206,
+      contentType: 'image/png',
+      contentRange: 'bytes 0-2/21',
+      body: Buffer.from([1, 2, 3]),
+    });
+
     const request = new Request(path, {
-      headers: { Range: 'bytes=0-2', Cookie: 'arsvine_post_access=example' },
+      headers: { Range: 'bytes=0-2', Cookie: `arsvine_post_access=${token}` },
     });
     const response = await GET(request, context);
-    expect(hasGrant).toHaveBeenCalledWith(expect.anything(), 'readers');
-    expect(readAsset).toHaveBeenCalledWith(slug, id, 'readers', {
-      range: 'bytes=0-2',
-      signal: request.signal,
-    });
+    expect(fakeRuntime.content.streamAsset).toHaveBeenCalledWith(slug, id, 'bytes=0-2');
     expect(response.status).toBe(206);
+    expect(response.headers.get('Content-Type')).toBe('image/png');
     expect(response.headers.get('Content-Range')).toBe('bytes 0-2/21');
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(response.headers.get('Content-Security-Policy')).toBe("default-src 'none'; sandbox");
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
   });
 
-  it('retains range metadata without relaying an upstream error body', async () => {
-    hasGrant.mockReturnValue(true);
-    readAsset.mockResolvedValue(
-      new Response('internal details', {
-        status: 416,
-        headers: { 'Content-Range': 'bytes */21' },
+  it('retains 416 range metadata without relaying an upstream error body', async () => {
+    const token = await createAccessGrant('readers');
+    fakeRuntime.content.streamAsset.mockResolvedValueOnce({
+      status: 416,
+      contentType: 'text/plain',
+      contentRange: 'bytes */21',
+      body: Buffer.from('internal details'),
+    });
+    const response = await GET(
+      new Request(path, {
+        headers: { Range: 'bytes=22-', Cookie: `arsvine_post_access=${token}` },
       }),
+      context,
     );
-    const response = await GET(new Request(path, { headers: { Range: 'bytes=22-' } }), context);
     expect(response.status).toBe(416);
     expect(response.headers.get('Content-Range')).toBe('bytes */21');
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(response.headers.get('Content-Security-Policy')).toBe("default-src 'none'; sandbox");
     expect(await response.text()).toBe('');
+
+    fakeRuntime.content.streamAsset.mockRejectedValueOnce(
+      new Error('Runtime gateway GET /v1/content/posts/private-post/assets/1 failed: 416'),
+    );
+    const rejected416 = await GET(
+      new Request(path, {
+        headers: { Range: 'bytes=22-', Cookie: `arsvine_post_access=${token}` },
+      }),
+      context,
+    );
+    expect(rejected416.status).toBe(416);
+    expect(rejected416.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(rejected416.headers.get('Content-Security-Policy')).toBe("default-src 'none'; sandbox");
+    expect(await rejected416.text()).toBe('');
   });
 });

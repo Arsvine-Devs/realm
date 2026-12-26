@@ -1,26 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { enforceRateLimitMock, verifyTotpGroupTokenMock } = vi.hoisted(() => ({
-  enforceRateLimitMock: vi.fn(),
-  verifyTotpGroupTokenMock: vi.fn(),
-}));
-
-vi.mock('@/shared/lib/content/rate-limit', () => ({
-  enforceRateLimit: enforceRateLimitMock,
-}));
-
-vi.mock('@/shared/lib/content/totp', () => ({
-  verifyTotpGroupToken: verifyTotpGroupTokenMock,
-}));
-
-vi.mock('@/shared/lib/content/access-grant', () => ({
-  createAccessGrantCookie: (group: string) => `arsvine_post_access=grant-${group}; HttpOnly`,
-}));
-
 import handler from '@/features/blog/server/protectedVerifyHandler';
+import { verifyAccessGrant } from '@/shared/lib/content/access-grant';
+import { setRuntimeClientForTest } from '@/shared/server/runtime';
+import {
+  createFakeRuntimeClient,
+  type FakeRuntimeSpies,
+} from '@/../tests/shared/fakeRuntimeClient';
 
 const ORIGINAL_TRUST_PROXY = process.env.TRUST_PROXY;
-const ORIGINAL_VERCEL = process.env.VERCEL;
+const ORIGINAL_ARS_RUNTIME_SOCKET = process.env.ARS_RUNTIME_SOCKET;
+const ORIGINAL_ARS_STATE_DIR = process.env.ARS_STATE_DIR;
+const TEST_SECRET = 'protected-verify-test-secret';
+
+let fakeRuntime: FakeRuntimeSpies;
 
 function request(body: unknown, headers: Record<string, string> = {}) {
   return new Request('https://arsvine.com/api/protected-verify', {
@@ -31,21 +24,38 @@ function request(body: unknown, headers: Record<string, string> = {}) {
 }
 
 beforeEach(() => {
-  enforceRateLimitMock.mockReset().mockResolvedValue({ ok: true });
-  verifyTotpGroupTokenMock.mockReset().mockReturnValue({ ok: true });
-  delete process.env.VERCEL;
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  delete process.env.ARS_RUNTIME_SOCKET;
+  delete process.env.ARS_STATE_DIR;
   process.env.TRUST_PROXY = '0';
+
+  fakeRuntime = createFakeRuntimeClient({
+    rateLimit: {
+      check: async () => ({ allowed: true, remaining: 4, resetAt: Date.now() + 60_000 }),
+    },
+    totp: {
+      verify: async () => ({ valid: true }),
+    },
+    secrets: {
+      get: async () => TEST_SECRET,
+    },
+  });
+  setRuntimeClientForTest(fakeRuntime.client);
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
+  setRuntimeClientForTest(null);
   if (ORIGINAL_TRUST_PROXY === undefined) delete process.env.TRUST_PROXY;
   else process.env.TRUST_PROXY = ORIGINAL_TRUST_PROXY;
-  if (ORIGINAL_VERCEL === undefined) delete process.env.VERCEL;
-  else process.env.VERCEL = ORIGINAL_VERCEL;
+  if (ORIGINAL_ARS_RUNTIME_SOCKET === undefined) delete process.env.ARS_RUNTIME_SOCKET;
+  else process.env.ARS_RUNTIME_SOCKET = ORIGINAL_ARS_RUNTIME_SOCKET;
+  if (ORIGINAL_ARS_STATE_DIR === undefined) delete process.env.ARS_STATE_DIR;
+  else process.env.ARS_STATE_DIR = ORIGINAL_ARS_STATE_DIR;
 });
 
 describe('/api/protected-verify', () => {
-  it('does not trust caller-provided forwarding headers by default', async () => {
+  it('does not trust caller-provided forwarding headers by default and sets a signed cookie', async () => {
     const response = await handler(
       request(
         { group: 'friends', token: '123456', next: '/en/blog/private' },
@@ -54,9 +64,15 @@ describe('/api/protected-verify', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(enforceRateLimitMock).toHaveBeenCalledWith('totp:unknown:friends', 5, 60_000);
-    expect(response.headers.get('Set-Cookie')).toContain('grant-friends');
+    expect(fakeRuntime.rateLimit.check).toHaveBeenCalledWith('totp:unknown:friends', 5, 60_000);
+    expect(fakeRuntime.totp.verify).toHaveBeenCalledWith('friends', '123456');
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+
+    const setCookie = response.headers.get('Set-Cookie') ?? '';
+    const match = /^arsvine_post_access=([^;]+)/.exec(setCookie);
+    expect(match?.[1]).toBeTruthy();
+    expect(await verifyAccessGrant(match?.[1], 'friends')).toBe(true);
+    expect(await response.json()).toEqual({ ok: true, redirectTo: '/en/blog/private' });
   });
 
   it('uses the trusted address when proxy trust is explicitly enabled', async () => {
@@ -68,15 +84,69 @@ describe('/api/protected-verify', () => {
       ),
     );
 
-    expect(enforceRateLimitMock).toHaveBeenCalledWith('totp:203.0.113.25:friends', 5, 60_000);
+    expect(fakeRuntime.rateLimit.check).toHaveBeenCalledWith(
+      'totp:203.0.113.25:friends',
+      5,
+      60_000,
+    );
   });
 
-  it('returns Retry-After when the limiter rejects an attempt', async () => {
-    enforceRateLimitMock.mockResolvedValue({ ok: false, retryAfterMs: 1_250 });
+  it('returns 429 with Retry-After when the limiter rejects an attempt', async () => {
+    fakeRuntime.rateLimit.check.mockResolvedValueOnce({
+      allowed: false,
+      remaining: 0,
+      resetAt: Date.now() + 1_250,
+    });
     const response = await handler(request({ group: 'friends', token: '123456' }));
 
     expect(response.status).toBe(429);
-    expect(response.headers.get('Retry-After')).toBe('2');
-    expect(verifyTotpGroupTokenMock).not.toHaveBeenCalled();
+    expect(Number(response.headers.get('Retry-After'))).toBeGreaterThanOrEqual(1);
+    expect(fakeRuntime.totp.verify).not.toHaveBeenCalled();
+  });
+
+  it('returns 401 when runtime.totp.verify reports valid: false', async () => {
+    fakeRuntime.totp.verify.mockResolvedValueOnce({ valid: false });
+    const response = await handler(request({ group: 'friends', token: '000000' }));
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get('Set-Cookie')).toBeNull();
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(await response.json()).toEqual({
+      ok: false,
+      error: { code: 'TOTP_INVALID', message: 'Token is invalid or expired.' },
+    });
+  });
+
+  it('fails closed with 503 when runtime.totp.verify throws', async () => {
+    fakeRuntime.totp.verify.mockRejectedValueOnce(
+      new Error('Runtime gateway POST /v1/totp/verify failed: 503'),
+    );
+    const response = await handler(request({ group: 'friends', token: '123456' }));
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Set-Cookie')).toBeNull();
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+  });
+
+  it('fails closed with 503 when ACCESS_GRANT_SECRET resolution throws', async () => {
+    fakeRuntime.secrets.get.mockRejectedValueOnce(
+      new Error('Runtime gateway GET /v1/secrets/ACCESS_GRANT_SECRET failed: 503'),
+    );
+    const response = await handler(request({ group: 'friends', token: '123456' }));
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Set-Cookie')).toBeNull();
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+  });
+
+  it('fails closed with 503 when rateLimit.check throws a non-NotProvisionedError', async () => {
+    fakeRuntime.rateLimit.check.mockRejectedValueOnce(
+      new Error('Runtime gateway POST /v1/ratelimit/check failed: 500'),
+    );
+    const response = await handler(request({ group: 'friends', token: '123456' }));
+
+    expect(response.status).toBe(503);
+    expect(fakeRuntime.totp.verify).not.toHaveBeenCalled();
+    expect(response.headers.get('Set-Cookie')).toBeNull();
   });
 });

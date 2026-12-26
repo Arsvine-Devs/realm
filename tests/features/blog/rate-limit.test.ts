@@ -1,140 +1,148 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NotProvisionedError } from '@arsvine/sdk/runtime';
 
-const ORIGINAL_ENV = { ...process.env };
-
-const redisState = new Map<string, { value: number; ttl: number }>();
-const fakeRedis = {
-  on: vi.fn(),
-  eval: vi.fn(async (_script: string, _keyCount: number, key: string, windowMs: number) => {
-    const bucket = redisState.get(key) ?? { value: 0, ttl: windowMs };
-    bucket.value += 1;
-    redisState.set(key, bucket);
-    return [bucket.value, bucket.ttl];
-  }),
-};
-
-vi.mock('ioredis', () => ({
-  Redis: vi.fn(function RedisMock() {
-    return fakeRedis;
-  }),
-}));
-
-function setValkeyEnv() {
-  process.env.REDIS_URL = 'redis://127.0.0.1:1';
-}
+import { enforceRateLimit } from '@/shared/lib/content/rate-limit';
+import { setRuntimeClientForTest } from '@/shared/server/runtime';
+import { createFakeRuntimeClient } from '@/../tests/shared/fakeRuntimeClient';
 
 beforeEach(() => {
-  redisState.clear();
-  delete process.env.REDIS_URL;
-  vi.resetModules();
-  vi.spyOn(console, 'error').mockImplementation(() => {});
+  setRuntimeClientForTest(null);
 });
 
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-  process.env = { ...ORIGINAL_ENV };
+  setRuntimeClientForTest(null);
 });
 
-describe('enforceRateLimit — local Map path (Valkey 未配置)', () => {
-  it('allows up to limit then blocks subsequent requests', async () => {
-    const { enforceRateLimit, isRateLimitPersistent } =
-      await import('@/shared/lib/content/rate-limit');
-    expect(isRateLimitPersistent()).toBe(false);
+describe('enforceRateLimit — Platform runtime gateway path', () => {
+  it('delegates to runtime.rateLimit.check and maps allowed/remaining/retryAfterMs', async () => {
+    vi.useFakeTimers();
+    const now = new Date('2030-01-01T00:00:00.000Z').getTime();
+    vi.setSystemTime(now);
 
-    const key = `totp:1.2.3.4:test-a-${Math.random()}`;
+    const fake = createFakeRuntimeClient({
+      rateLimit: {
+        check: async () => ({
+          allowed: true,
+          remaining: 4,
+          resetAt: now + 60_000,
+        }),
+      },
+    });
+    setRuntimeClientForTest(fake.client);
+
+    const allowed = await enforceRateLimit('totp:203.0.113.1:friends', 5, 60_000);
+    expect(fake.rateLimit.check).toHaveBeenCalledWith('totp:203.0.113.1:friends', 5, 60_000);
+    expect(allowed).toEqual({
+      ok: true,
+      remaining: 4,
+      retryAfterMs: 60_000,
+    });
+
+    fake.rateLimit.check.mockResolvedValueOnce({
+      allowed: false,
+      remaining: 0,
+      resetAt: now + 12_500,
+    });
+    const blocked = await enforceRateLimit('totp:203.0.113.1:friends', 5, 60_000);
+    expect(blocked).toEqual({
+      ok: false,
+      remaining: 0,
+      retryAfterMs: 12_500,
+    });
+  });
+
+  it('propagates non-NotProvisionedError runtime gateway failures instead of failing open', async () => {
+    const fake = createFakeRuntimeClient({
+      rateLimit: {
+        check: async () => {
+          throw new Error('Runtime gateway POST /v1/ratelimit/check failed: 503');
+        },
+      },
+    });
+    setRuntimeClientForTest(fake.client);
+
+    await expect(enforceRateLimit('totp:1.2.3.4:friends', 5, 60_000)).rejects.toThrow(/503/);
+  });
+});
+
+describe('enforceRateLimit — bounded local sliding-window fallback on NotProvisionedError', () => {
+  beforeEach(() => {
+    const fake = createFakeRuntimeClient({
+      rateLimit: {
+        check: async () => {
+          throw new NotProvisionedError('rateLimit');
+        },
+      },
+    });
+    setRuntimeClientForTest(fake.client);
+  });
+
+  it('allows up to limit then blocks subsequent requests until window slides', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2030-01-01T00:00:00.000Z'));
+
+    const key = 'totp:1.2.3.4:local-a';
     for (let i = 0; i < 5; i += 1) {
       const result = await enforceRateLimit(key, 5, 60_000);
       expect(result.ok).toBe(true);
+      expect(result.remaining).toBe(4 - i);
     }
+
     const blocked = await enforceRateLimit(key, 5, 60_000);
     expect(blocked.ok).toBe(false);
     expect(blocked.remaining).toBe(0);
-    expect(blocked.retryAfterMs).toBeGreaterThan(0);
+    expect(blocked.retryAfterMs).toBe(60_000);
+
+    vi.advanceTimersByTime(60_001);
+    const afterWindow = await enforceRateLimit(key, 5, 60_000);
+    expect(afterWindow.ok).toBe(true);
+    expect(afterWindow.remaining).toBe(4);
   });
 
-  it('reports isRateLimitPersistent correctly', async () => {
-    const { isRateLimitPersistent } = await import('@/shared/lib/content/rate-limit');
-    expect(isRateLimitPersistent()).toBe(false);
-  });
-
-  it('resets the window after windowMs', async () => {
-    const { enforceRateLimit } = await import('@/shared/lib/content/rate-limit');
-    const key = `totp:reset:${Math.random()}`;
-    for (let i = 0; i < 5; i += 1) {
-      await enforceRateLimit(key, 5, 50);
+  it('uses independent sliding-window buckets per key', async () => {
+    for (let i = 0; i < 3; i += 1) {
+      await enforceRateLimit('totp:1.1.1.1:a', 3, 60_000);
     }
-    const blocked = await enforceRateLimit(key, 5, 50);
-    expect(blocked.ok).toBe(false);
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    const afterReset = await enforceRateLimit(key, 5, 50);
-    expect(afterReset.ok).toBe(true);
+    expect((await enforceRateLimit('totp:1.1.1.1:a', 3, 60_000)).ok).toBe(false);
+    expect((await enforceRateLimit('totp:1.1.1.1:b', 3, 60_000)).ok).toBe(true);
   });
 
-  it('uses independent buckets per key', async () => {
-    const { enforceRateLimit } = await import('@/shared/lib/content/rate-limit');
-    const a = `totp:1.1.1.1:a-${Math.random()}`;
-    const b = `totp:1.1.1.1:b-${Math.random()}`;
-    for (let i = 0; i < 5; i += 1) {
-      await enforceRateLimit(a, 5, 60_000);
-    }
-    expect((await enforceRateLimit(a, 5, 60_000)).ok).toBe(false);
-    expect((await enforceRateLimit(b, 5, 60_000)).ok).toBe(true);
-  });
-
-  it('prunes expired local buckets during the periodic cleanup pass', async () => {
+  it('slides out individual expired hits rather than waiting for the last hit', async () => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2030-01-01T00:00:00Z'));
-    const deleteSpy = vi.spyOn(Map.prototype, 'delete');
-    const { enforceRateLimit } = await import('@/shared/lib/content/rate-limit');
-    const expiredKey = `totp:expired:${Math.random()}`;
+    vi.setSystemTime(new Date('2030-01-01T00:00:00.000Z'));
 
-    await enforceRateLimit(expiredKey, 5, 1_000);
-    vi.setSystemTime(new Date('2030-01-01T00:01:01Z'));
-    await enforceRateLimit(`totp:active:${Math.random()}`, 5, 60_000);
+    const key = 'totp:slide:1';
+    expect((await enforceRateLimit(key, 2, 10_000)).ok).toBe(true);
+    vi.advanceTimersByTime(6_000);
+    expect((await enforceRateLimit(key, 2, 10_000)).ok).toBe(true);
 
-    expect(deleteSpy).toHaveBeenCalledWith(expiredKey);
-  });
-});
-
-describe('enforceRateLimit — Valkey path (Valkey 已配置)', () => {
-  it('allows up to limit then blocks', async () => {
-    setValkeyEnv();
-    const { enforceRateLimit, isRateLimitPersistent } =
-      await import('@/shared/lib/content/rate-limit');
-    expect(isRateLimitPersistent()).toBe(true);
-
-    const key = `totp:1.2.3.4:valkey-a-${Math.random()}`;
-    for (let i = 0; i < 5; i += 1) {
-      const result = await enforceRateLimit(key, 5, 60_000);
-      expect(result.ok).toBe(true);
-    }
-    const blocked = await enforceRateLimit(key, 5, 60_000);
+    const blocked = await enforceRateLimit(key, 2, 10_000);
     expect(blocked.ok).toBe(false);
+    expect(blocked.retryAfterMs).toBe(4_000);
+
+    vi.advanceTimersByTime(4_001);
+    const allowedAgain = await enforceRateLimit(key, 2, 10_000);
+    expect(allowedAgain.ok).toBe(true);
+    expect(allowedAgain.remaining).toBe(0);
   });
 
-  it('sets TTL only on the first INCR', async () => {
-    setValkeyEnv();
-    const { enforceRateLimit } = await import('@/shared/lib/content/rate-limit');
-    const key = `totp:ttl:${Math.random()}`;
-    await enforceRateLimit(key, 5, 60_000);
-    expect(redisState.get(key)?.ttl).toBe(60_000);
-    const initialPttl = redisState.get(key)?.ttl;
-    await enforceRateLimit(key, 5, 60_000);
-    expect(redisState.get(key)?.ttl).toBe(initialPttl);
-  });
-});
+  it('prunes expired buckets and caps local bucket cardinality', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2030-01-01T00:00:00.000Z'));
+    const deleteSpy = vi.spyOn(Map.prototype, 'delete');
 
-describe('enforceRateLimit — fail-open on Redis error', () => {
-  it('falls back to local Map when Redis throws', async () => {
-    setValkeyEnv();
-    fakeRedis.eval.mockRejectedValueOnce(new Error('Valkey unavailable'));
+    await enforceRateLimit('totp:expired:1', 5, 1_000);
+    vi.advanceTimersByTime(61_000);
+    await enforceRateLimit('totp:active:1', 5, 60_000);
 
-    const { enforceRateLimit } = await import('@/shared/lib/content/rate-limit');
-    const key = `totp:failopen:${Math.random()}`;
-    const result = await enforceRateLimit(key, 5, 60_000);
-    // fail-open：依旧能通过限流（而非 500 / 拒所有）
-    expect(result.ok).toBe(true);
-    expect(console.error).toHaveBeenCalled();
+    expect(deleteSpy).toHaveBeenCalledWith('totp:expired:1');
+
+    deleteSpy.mockClear();
+    for (let i = 0; i < 2050; i += 1) {
+      await enforceRateLimit(`totp:flood:${i}`, 5, 60_000);
+    }
+    expect(deleteSpy).toHaveBeenCalledWith('totp:active:1');
   });
 });

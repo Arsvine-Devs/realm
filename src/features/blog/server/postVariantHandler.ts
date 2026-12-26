@@ -64,7 +64,7 @@ export default async function handler(request: Request) {
       );
     }
 
-    if (!hasValidAccessGrant(accessRequest, group)) return grantRequired();
+    if (!(await hasValidAccessGrant(accessRequest, group))) return grantRequired();
   }
 
   try {
@@ -76,7 +76,7 @@ export default async function handler(request: Request) {
     const access = variant.meta.access;
     if (
       access.mode === 'totp' &&
-      (!access.group || !hasValidAccessGrant(accessRequest, access.group))
+      (!access.group || !(await hasValidAccessGrant(accessRequest, access.group)))
     ) {
       return grantRequired();
     }

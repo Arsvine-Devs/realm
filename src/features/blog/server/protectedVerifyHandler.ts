@@ -1,8 +1,8 @@
 import { createAccessGrantCookie } from '@/shared/lib/content/access-grant';
 import { normalizeNextPath } from '@/shared/lib/content/access-api';
 import { enforceRateLimit } from '@/shared/lib/content/rate-limit';
-import { verifyTotpGroupToken } from '@/shared/lib/content/totp';
 import { getClientAddress, jsonResponse, readJsonObject } from '@/shared/server/http';
+import { getRuntimeClient } from '@/shared/server/runtime';
 
 export default async function handler(request: Request) {
   const body = await readJsonObject(request);
@@ -21,7 +21,20 @@ export default async function handler(request: Request) {
     );
   }
 
-  const limiter = await enforceRateLimit(`totp:${getClientAddress(request)}:${group}`, 5, 60_000);
+  let limiter: Awaited<ReturnType<typeof enforceRateLimit>>;
+  try {
+    limiter = await enforceRateLimit(`totp:${getClientAddress(request)}:${group}`, 5, 60_000);
+  } catch (error) {
+    console.error('[protected-verify] rate limit check failed:', error);
+    return jsonResponse(
+      {
+        ok: false,
+        error: { code: 'UPSTREAM_FAILED', message: 'Verification service unavailable.' },
+      },
+      { status: 503, headers },
+    );
+  }
+
   if (!limiter.ok) {
     return jsonResponse(
       {
@@ -35,27 +48,49 @@ export default async function handler(request: Request) {
     );
   }
 
-  const result = verifyTotpGroupToken(group, token);
-  if (!result.ok) {
+  let valid = false;
+  try {
+    const verification = await getRuntimeClient().totp.verify(group, token);
+    valid = verification?.valid === true;
+  } catch (error) {
+    console.error('[protected-verify] TOTP verification failed:', error);
     return jsonResponse(
       {
         ok: false,
-        error: {
-          code: result.reason === 'group_not_found' ? 'GROUP_NOT_FOUND' : 'TOTP_INVALID',
-          message:
-            result.reason === 'group_not_found'
-              ? 'Access group not found.'
-              : 'Token is invalid or expired.',
-        },
+        error: { code: 'UPSTREAM_FAILED', message: 'Verification service unavailable.' },
       },
-      { status: result.reason === 'group_not_found' ? 404 : 401, headers },
+      { status: 503, headers },
+    );
+  }
+
+  if (!valid) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: { code: 'TOTP_INVALID', message: 'Token is invalid or expired.' },
+      },
+      { status: 401, headers },
+    );
+  }
+
+  let cookie: string;
+  try {
+    cookie = await createAccessGrantCookie(group);
+  } catch (error) {
+    console.error('[protected-verify] access grant signing failed:', error);
+    return jsonResponse(
+      {
+        ok: false,
+        error: { code: 'UPSTREAM_FAILED', message: 'Verification service unavailable.' },
+      },
+      { status: 503, headers },
     );
   }
 
   return jsonResponse(
     { ok: true, redirectTo: next },
     {
-      headers: { ...headers, 'Set-Cookie': createAccessGrantCookie(group) },
+      headers: { ...headers, 'Set-Cookie': cookie },
     },
   );
 }

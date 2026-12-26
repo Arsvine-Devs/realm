@@ -1,6 +1,10 @@
 import { isSafeBlogSlugSegment } from '@/features/blog/model/blogClient';
 import { hasValidAccessGrant } from '@/shared/lib/content/access-grant';
-import { fetchProtectedAsset, fetchPublishedPostEntry } from '@/shared/lib/content/content-api';
+import {
+  ContentServiceError,
+  fetchProtectedAsset,
+  fetchPublishedPostEntry,
+} from '@/shared/lib/content/content-api';
 import { parseCookieHeader } from '@/shared/server/http';
 
 const assetId = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -22,38 +26,43 @@ export async function GET(
 
   try {
     const post = await fetchPublishedPostEntry(slug);
-    const group = post?.access.mode === 'totp' ? post.access.group : undefined;
+    const group = post?.access.mode === 'totp' ? post.access.group?.trim() : undefined;
     if (!group) return new Response(null, { status: 404, headers });
     const cookies = parseCookieHeader(request.headers.get('cookie'));
-    if (!hasValidAccessGrant({ cookies }, group)) {
+    if (!(await hasValidAccessGrant({ cookies }, group))) {
       return new Response(null, { status: 403, headers });
     }
 
-    const asset = await fetchProtectedAsset(slug, id, group, {
+    const asset = await fetchProtectedAsset(slug, id, {
       range: request.headers.get('range'),
       signal: request.signal,
     });
-    if (!asset.ok) {
-      if (asset.status === 416) {
-        const range = asset.headers.get('Content-Range');
-        if (range) headers.set('Content-Range', range);
+    if (asset.status !== 200 && asset.status !== 206) {
+      if (asset.status === 416 && asset.contentRange) {
+        headers.set('Content-Range', asset.contentRange);
       }
-      await asset.body?.cancel();
       const status = [403, 404, 416].includes(asset.status) ? asset.status : 502;
       return new Response(null, { status, headers });
     }
-    for (const name of [
-      'Content-Type',
-      'Content-Length',
-      'Content-Range',
-      'Content-Disposition',
-      'Accept-Ranges',
-    ]) {
-      const value = asset.headers.get(name);
-      if (value) headers.set(name, value);
+
+    headers.set('Content-Type', asset.contentType || 'application/octet-stream');
+    headers.set('Content-Length', String(asset.body.byteLength));
+    headers.set('Accept-Ranges', 'bytes');
+    if (asset.contentRange) {
+      headers.set('Content-Range', asset.contentRange);
     }
-    return new Response(asset.body, { status: asset.status, headers });
-  } catch {
+    return new Response(new Uint8Array(asset.body), { status: asset.status, headers });
+  } catch (error) {
+    if (
+      error instanceof ContentServiceError &&
+      error.status &&
+      [403, 404, 416].includes(error.status)
+    ) {
+      if (error.status === 416 && error.contentRange) {
+        headers.set('Content-Range', error.contentRange);
+      }
+      return new Response(null, { status: error.status, headers });
+    }
     return new Response(null, { status: 502, headers });
   }
 }
