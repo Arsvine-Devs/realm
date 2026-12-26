@@ -10,6 +10,8 @@
 node --version
 pnpm --version
 git status --short
+pnpm site:validate
+pnpm archgate
 pnpm typecheck
 pnpm test
 ```
@@ -19,9 +21,9 @@ pnpm test
 - 完整命令；
 - 首个错误和 stack；
 - route、locale、浏览器和 viewport；
-- 是否 production/preview/local；
-- 相关环境变量是否“存在”（不要打印值）；
-- 最近 deployment、content index 或 Catalog version。
+- 是否 production、preview 或 local；
+- 相关运行时能力是否已配置（不要打印凭据值）；
+- 最近部署 build ID、content index 或 CAS manifest revision。
 
 ## 安装失败或 patch 未应用
 
@@ -34,26 +36,24 @@ pnpm --version
 pnpm vitest run tests/repo/react-three-fiber-timer-patch.test.ts
 ```
 
-确认 `package.json` 精确使用 `@react-three/fiber: 9.7.0`，`pnpm-workspace.yaml` 的 patch key 与 `patches/@react-three__fiber@9.7.0.patch` 一致。不要用 caret 绕过失败。
+确认 `package.json` 精确锁定的 `@react-three/fiber` 版本与 `pnpm-workspace.yaml` 和 `patches/` 中的补丁文件名完全一致。不要用 caret 绕过失败。
 
-依赖下载慢或失败时检查当前 shell 的 proxy/registry。只设置临时进程级代理，不提交代理配置。
+依赖下载慢或失败时检查当前 shell 的 proxy 或 registry。只设置临时进程级代理，不提交代理配置。
 
 ## `pnpm dev` 无法启动
 
 检查：
 
-- Node 是否为 `24.x`；
+- Node 是否为 `26.x`；
 - `PORT` 是否被占用；
 - `.env.local` 是否有无效格式；
-- 报错来自 `server.js` prepare、Next compile 还是应用运行时。
+- 报错来自 Next compile 还是运行时网关传输配置（`ARS_RUNTIME_URL`）。
 
 更换临时端口：
 
 ```powershell
 $env:PORT=3001; pnpm dev
 ```
-
-不要改成 `next dev` 规避 `server.js`，这会绕过项目环境加载路径。
 
 ## 根路径进入错误语言
 
@@ -71,7 +71,7 @@ NEXT_LOCALE Cookie > Accept-Language > zh-CN
 pnpm vitest run tests/repo/proxy.test.ts tests/app/i18n/config.test.ts
 ```
 
-## Locale 切换后音乐/HUD 被重置
+## Locale 切换后音乐或 HUD 被重置
 
 检查全局 provider 是否仍在 `src/app/layout.tsx`，而不是 `[locale]/layout.tsx`；locale 控件是否调用 `switchLocale()`。
 
@@ -89,7 +89,7 @@ pnpm vitest run tests/app/locale-hot-switch.test.tsx
 - transition cleanup 是否取消 WAAPI/GSAP/timer；
 - wrapper inline opacity/clip-path 是否在完成后清理。
 
-运行 navigation 测试，并分别复现 home → content、content → detail、detail → detail、detail → home。
+运行 navigation 测试，并分别复现 home -> content、content -> detail、detail -> detail、detail -> home。
 
 ## Hash 导航位置错误
 
@@ -102,21 +102,18 @@ pnpm vitest run tests/app/locale-hot-switch.test.tsx
 
 ## 博客只显示 fallback 或语言不正确
 
-检查 `blog-index.json`：
+检查 Content 返回的帖子元数据与变体：
 
-- `availableLocales` 是否包含目标文件；
+- `availableLocales` 是否包含目标语言；
 - `variants` key 是否一致；
-- `blog/<slug>/<locale>.mdx` 是否存在；
 - `originLocale` 是否为 `zh-CN`、`zh-TW` 或 `en`；
-- `config/site-config.mjs` 中的 Content origin 是否指向预期的 Content service。
+- 平台运行时网关的 `runtime.content` 槽位指向是否与当前环境一致。
 
 UI locale 和 content-only locale 是两个概念；`ja`、`ru`、`fr` 不会切换 UI。
 
 ## 博客或推文没有外部内容
 
-检查 `config/site-config.mjs` 中 Content origin 对应的 `/health/ready`、`/v1/posts` 和 `/v1/tweets/months`。受保护文章还需要检查 `CONTENT_SERVICE_CLIENT_ID` 和 `CONTENT_SERVICE_CLIENT_SECRET`；不要记录 client secret 或 access token。
-
-Content 不可用时，检查同环境 Core 数据库、Content 只读角色和发布视图。只有受保护正文还需要检查 Auth 服务令牌。
+检查平台运行时网关 `ARS_RUNTIME_SOCKET`（或本地 `ARS_RUNTIME_URL`）是否在线，以及同环境 Content 服务的 `/health/ready`、`/v1/posts` 和 `/v1/tweets/months`。受保护文章由网关使用槽位独立身份向同环境 Auth 换票，不要在应用日志中输出 token。
 
 开发推文压力模式：
 
@@ -126,13 +123,13 @@ TWEETS_STRESS_TEST=1
 
 生产环境禁止启用。
 
-## Protected post 卡在 loading/auth
+## Protected post 卡在 loading 或 auth
 
 检查：
 
-1. `ACCESS_GRANT_SECRET` 与 `TOTP_GROUPS_JSON` 是否存在。
-2. index 中 `access.group` 是否对应配置 group。
-3. `/api/grant-check`、`/api/protected-verify`、`/api/post-variant` status。
+1. 平台运行时网关是否已为当前槽位提供 `ACCESS_GRANT_SECRET` 与 `totp` 能力。
+2. 帖子元数据中的 `access.group` 是否已在平台 TOTP 分组登记。
+3. `/api/grant-check`、`/api/protected-verify`、`/api/post-variant` 状态码。
 4. 是否触发 `429` 和 `Retry-After`。
 5. XState actor 是否被 article/locale change 正确取消。
 
@@ -140,7 +137,7 @@ TWEETS_STRESS_TEST=1
 
 ## Protected 正文出现在页面源代码
 
-这是安全事故。立即停止发布/下线相关索引入口，确认 page 初始 `mdxSource` 为 `null`，metadata 已清理，并运行：
+这是安全事故。立即停止发布或下线相关索引入口，确认 page 初始 `mdxSource` 为 `null`，metadata 已清理，并运行：
 
 ```bash
 pnpm vitest run tests/features/blog/blog-protected-rsc-contract.test.ts
@@ -150,28 +147,28 @@ pnpm vitest run tests/features/blog/blog-protected-rsc-contract.test.ts
 
 ## Asset API 返回 `502`
 
-`502` 表示 Catalog 读取/验证失败，不等于空 Catalog。检查：
+`502` 表示经 `runtime.catalog` 读取或校验逻辑清单失败，不等于空 Catalog。检查：
 
-- `REALM_CATALOG_ROOT` 的挂载路径及服务读权限；
-- `REALM_CATALOG_POINTER` 当前版本；
-- 对应 version section JSON；
-- Catalog schema 与 objectKey。
+- 平台运行时网关套接字 `ARS_RUNTIME_SOCKET` 是否就绪；
+- `runtime.catalog.pointer()` 返回的活动 `revision`；
+- 私有章节对象 `catalog/{home,works,collections,links,static-assets}.json` 是否存在于当前逻辑清单；
+- 章节中引用的每个 `objectKey` 是否均在 `runtime.catalog.entries()` 中登记为 `visibility: "public"`。
 
 不要把失败转换成假 `200 []`，否则 UI 会把基础设施故障当成无内容。
 
 ## 图片、音频或 manifest 请求失败
 
-检查请求路径和应用或媒体服务响应。媒体从公开 `/media/` 目录提供，Ripple 音频请求需要正确的 Range 和 CORS 响应。
+检查 `cdn.arsvine.com/cas/<sha256>.<ext>` 与 `cdn.arsvine.com/media/shared/audio.json` 响应头。共享音频播放需要正确的 Range 和 CORS 响应。
 
 ## 新资产发布后页面仍旧
 
 检查顺序：
 
-1. 当前版本是否包含新的媒体文件和私有 Catalog。
-2. Realm 的 Catalog 指针是否已切到新版本。
-3. 数据中的 `catalogKey` 是否与 Catalog 一致。
+1. `dist/cas-bundle/` 中的公开与私有 CAS 对象是否已全部同步到全局 CAS。
+2. `webctl publish-manifest realm <env> <manifest.json>` 是否已原子切换 `manifests/realm/<env>.json` 的 `revision`。
+3. 数据中的 `catalogKey` 是否与 `catalog/static-assets.json` 一致。
 
-不要删除旧 object，直到新版本全部验证。
+不要手动删除旧 CAS 对象，由平台 `webctl gc` 按 24 小时宽限期统一回收。
 
 ## 字体 CJK tofu 或 Firefox 不加载
 
@@ -209,7 +206,7 @@ document.documentElement.dataset.performanceReason;
 
 ## 音乐播放器切歌不播放
 
-点击 track 必须设置明确 play intent，由 `audio.load()` → `audio.play()` 消费。不要加“只有当前已播放才 autoplay”的 guard。
+点击 track 必须设置明确 play intent，由 `audio.load()` -> `audio.play()` 消费。不要加"只有当前已播放才 autoplay"的 guard。
 
 移动端首次进入不应自动打开播放器；desktop delay 与 mobile guard 要同时保留。
 
@@ -223,11 +220,11 @@ document.documentElement.dataset.performanceReason;
 
 - 仍由当前源码或脚本消费的变量；
 - 拼写正确且已加入 `config/env-contracts.json`；
-- 应登记为 source-only 的本地发布/测试输入。
+- 应登记为 source-only 的本地发布或测试输入。
 
 通过 `pnpm envctl register ...` 登记新变量后再次运行 `pnpm env:sync`，并检查 Git diff。
 
-## 何时升级为回归说明
+## 升级为回归说明的条件
 
 如果问题满足以下条件，应补充 [`AI GOTCHAS`](../ai/GOTCHAS.md)：
 

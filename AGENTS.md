@@ -1,11 +1,11 @@
 # ARSVINE REALM — AI entrypoint
 
-ARSVINE REALM is a Next.js 16 App Router portfolio and blog using React, TypeScript, Three.js, Markdown, next-intl, a filesystem media catalog, and protected posts.
+ARSVINE REALM is a Next.js 16 App Router portfolio and blog plugin mounted on Arsvine Platform via `site.yaml`, `@arsvine/sdk`, `@arsvine/config`, and `@arsvine/web-kit`.
 
 ## Branch and delivery
 
 - Default branch is `master` (linear history). Develop on `dev/<topic>` and integrate via PR.
-- The default branch is the deploy target. Production promotion and media publication require explicit user authorization.
+- The default branch is the deploy target. Production promotion and CAS manifest publication require explicit user authorization.
 - Prefer squash merge. Do not rewrite shared default-branch history.
 
 ## Authority and scope
@@ -19,17 +19,30 @@ ARSVINE REALM is a Next.js 16 App Router portfolio and blog using React, TypeScr
 
 ## Hard boundaries
 
-1. Use App Router routes under `src/app/`. Develop with `next dev` and run the generated standalone server in production.
+1. Use App Router routes under `src/app/`. Develop with `next dev` and package standalone releases through `site.yaml` (`build.preset: next`) and `arsvine-site pack`.
 2. Internal navigation uses `useTransition().navigateTo()` or `switchLocale()`; do not bypass transition choreography with direct `router.push()`.
 3. Locale resolution is `NEXT_LOCALE` cookie, then `Accept-Language`, then `zh-CN`. Do not use IP geolocation for language or authorization.
 4. Keep locale data in the static registry. Do not reintroduce dynamic locale loading or the `reading-time` dependency.
 5. Protected post bodies must remain runtime-gated and absent from unauthorized static props/RSC payloads. Preserve the XState invoked-actor cancellation behavior.
-6. Keep local media workspaces, generated release output and runtime credentials outside Git. Publish versioned private catalogs and public media before switching the shared version pointer.
+6. Site source under `src/` must satisfy `arsvine-site archgate --mode plugin-boundary` with 0 violations: no direct imports of `pg`, `ioredis`, `dotenv`, `node:fs`, `node:fs/promises`, or raw `process.env` reads other than literal `process.env.NODE_ENV`. Use `@arsvine/sdk/runtime`, `@arsvine/sdk/media`, `@arsvine/sdk/topology`, `@arsvine/sdk/env`, `@arsvine/sdk/health`, and `@arsvine/web-kit/surface`.
+7. Keep local media workspaces, generated `dist/cas-bundle/` output, and runtime credentials outside Git. Build CAS bundles with `pnpm assets:build` and publish through Platform `webctl publish-manifest realm <env>`.
+
+## Pre-cutover plugin SOP
+
+Before cutting production traffic to the Platform plugin build:
+
+1. Query legacy visitor baseline from the standalone Realm PostgreSQL database: `SELECT total_visitors FROM arsvine_visitor_totals WHERE id = TRUE;`
+2. Import the baseline into Platform telemetry: `webctl import-visitor-baseline realm production <count>`
+3. Build the zero-version CAS upload bundle (`pnpm assets:build`) and publish it through Platform: `webctl publish-manifest realm production <bundle-manifest.json>`
+4. Deploy the Realm plugin release and verify `/api/health/ready`, `/api/visitor-stats`, protected post unlock, and CAS media delivery.
+5. Decommission the standalone Realm PostgreSQL database.
 
 ## Commands
 
 ```bash
 pnpm dev
+pnpm site:validate
+pnpm archgate
 pnpm lint
 pnpm typecheck
 pnpm test

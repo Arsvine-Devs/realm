@@ -2,27 +2,35 @@
 
 [返回文档索引](../INDEX.md)
 
-平台在 `cdn.arsvine.com/media/` 提供正式站的公开字体、图片和音频。预览的图片和字体使用各自的公开媒体入口。播放器读取平台发布的共享清单 `https://cdn.arsvine.com/media/shared/audio.json`，按 Realm 的播放顺序选择曲目，播放时浏览器直接向 CDN 请求音频。
+平台通过全局内容寻址存储（CAS）在 `https://cdn.arsvine.com/cas/<sha256>.<ext>` 提供不可变公开图片与媒体资源，并在 `https://cdn.arsvine.com/media/shared/` 提供跨站共享音频清单（`audio.json`）与共享字体资产。播放器经 `@arsvine/sdk/media` 的 `audioCatalogUrl()` 与 `parseAudioCatalog()` 读取共享音频目录，按 Realm 播放顺序筛选曲目。
 
-| 路径                                       | 内容                              |
-| ------------------------------------------ | --------------------------------- |
-| `media/public/realm/images/`               | 按内容哈希命名的图片              |
-| `media/public/shared/fonts/`               | WOFF2、首屏与延迟加载的哈希样式表 |
-| `media/private/realm/catalog/current.json` | 当前版本指针                      |
-| `media/private/realm/catalog/versions/`    | 含源文件元数据的私有版本目录      |
+| 逻辑路径                                                    | 可见性    | 内容                                         |
+| ----------------------------------------------------------- | --------- | -------------------------------------------- |
+| `realm/images/...`                                          | `public`  | 按内容哈希命名的公开图片，经 `casUrl()` 解析 |
+| `shared/fonts/realm-fonts-{critical,extended}.<hash>.css`   | `public`  | 首屏与延迟加载的字体样式表                   |
+| `catalog/{home,works,collections,links,static-assets}.json` | `private` | 含源文件元数据的私有 Catalog 章节            |
 
-Realm 在处理请求时读取版本指针，在进程内复用当前版本的 Catalog。页面使用公开媒体源解析 `objectKey`。图片在发布时生成并由浏览器直接读取。文章附件的交付路径见[文章与短帖](./CONTENT_AND_MDX.md#markdown-与附件)。
+Realm 在运行时零 `node:fs`、零宿主机媒体盘挂载。每次请求经 `@arsvine/sdk/runtime` 的 `runtime.catalog.pointer()` 观察当前逻辑清单的 `revision`，在进程内缓存该 `revision` 对应的私有章节（`runtime.catalog.readPrivate`）与公开条目映射（`runtime.catalog.entries`），并将公开媒体键解析为 `https://cdn.arsvine.com/cas/<sha256>.<ext>`。文章附件的交付路径见[文章与短帖](./CONTENT_AND_MDX.md#markdown-与附件)。
 
-## 生成和发布
+## 生成 CAS 上传包与发布
 
-媒体源工作区包含 `public-root/realm/images/`、`public-root/shared/fonts/` 和 `_meta/realm/`。元数据引用源文件，构建将引用转换成文件键和尺寸。把字体生成脚本输出的 `google-fonts.css` 与字体家族目录放进 `public-root/shared/fonts/`。构建输出带哈希的 Dosis 首屏样式表和延迟加载的扩展样式表。发布前用生成清单中的文件名核对 Realm 的字体配置。
+媒体源工作区包含 `public-root/realm/images/`、`public-root/shared/fonts/` 和 `_meta/realm/`（含 `home.json`、`works.json`、`collections.json`、`links.json` 及可选 `static-asset-sources.json`）。元数据引用源文件，构建脚本生成不含 `version` 字段的逻辑清单与去重对象目录：
 
 ```sh
 node scripts/fetch-google-fonts.mjs
-pnpm assets:build --workspace /path/to/media-workspace
-pnpm assets:publish /path/to/local-media-slot
+pnpm assets:build --workspace /path/to/media-workspace --env production
 ```
 
-生成程序写入 `dist/media/` 和版本清单。发布先校验并写入公开媒体和私有 Catalog，再原子替换私有指针。已存在的版本文件必须与发布候选的字节一致。Realm 的下一次请求会读取切换后的版本。
+构建产物位于 `dist/cas-bundle/`：
 
-在本地目录演练，再通过授权的运维流程发布。验证图片、字体和音频范围请求，核对页面生成的 CDN 地址。
+- `dist/cas-bundle/objects/public/<ab>/<sha256>`：所有公开图片与字体对象；
+- `dist/cas-bundle/objects/private/<ab>/<sha256>`：5 个私有 Catalog 章节 JSON；
+- `dist/cas-bundle/manifest.json`：符合 `@arsvine/sdk/media` `LogicalManifest` 契约的清单（`scope: "realm"`、`env`、`revision`、`entries`，不含 `version` 字段）。
+
+Realm 不再保留直接写入宿主机目录的本地发布脚本。同步对象至宿主机全局 CAS 后，由获得授权的平台运维命令原子切换逻辑清单：
+
+```sh
+webctl publish-manifest realm production /path/to/dist/cas-bundle/manifest.json
+```
+
+发布完成后验证 `/api/health/ready`、页面生成的 `https://cdn.arsvine.com/cas/<sha256>.<ext>` 地址以及共享音频 Range 请求。

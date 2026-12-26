@@ -238,15 +238,15 @@ function WebDetailContent({
         rightRevealIndex: number;
       };
 
-  let revealCursor = 0;
-  const highlightRevealIndices = highlights.map(() => revealCursor++);
-  const paragraphRevealIndices = paragraphs.map(() => revealCursor++);
+  const highlightRevealIndices = highlights.map((_, index) => index);
+  const paragraphRevealIndices = paragraphs.map((_, index) => highlights.length + index);
+  const galleryRevealOffset = highlights.length + paragraphs.length;
   const webGalleryGroups: WebGalleryGroup[] = [];
   if (galleryImages.length > 0) {
     let galleryIndex = 0;
     while (galleryIndex < galleryImages.length) {
       const image = galleryImages[galleryIndex];
-      const revealIndex = revealCursor++;
+      const revealIndex = galleryRevealOffset + galleryIndex;
 
       if (
         image.isMobile &&
@@ -255,7 +255,7 @@ function WebDetailContent({
       ) {
         const nextIndex = galleryIndex + 1;
         const nextImage = galleryImages[nextIndex];
-        const nextRevealIndex = revealCursor++;
+        const nextRevealIndex = galleryRevealOffset + nextIndex;
 
         webGalleryGroups.push({
           kind: 'pair',

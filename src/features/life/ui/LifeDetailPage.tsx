@@ -157,9 +157,8 @@ function LifeDetailContent({
   );
 
   const coverImage = resolveRawAssetUrl(item.imageUrl);
-  let revealCursor = 0;
-  const storyRevealIndices = paragraphs.map(() => revealCursor++);
-  const galleryRevealIndices = galleryImages.map(() => revealCursor++);
+  const storyRevealIndices = paragraphs.map((_, index) => index);
+  const galleryRevealIndices = galleryImages.map((_, index) => paragraphs.length + index);
 
   return (
     <div

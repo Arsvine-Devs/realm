@@ -2,7 +2,7 @@
 
 [返回文档索引](../INDEX.md)
 
-本文说明受保护文章、TOTP、签名 Cookie、访客统计、限流、可信代理、Content service、外链和内部重定向的安全边界。
+本文说明受保护文章、TOTP、签名 Cookie、访客统计、限流、可信代理、平台运行时网关、外链和内部重定向的安全边界。
 
 ## 威胁模型
 
@@ -14,7 +14,7 @@
 - 通过转发头绕过限流；
 - `javascript:` / `data:` 外链 XSS；
 - 未验证 slug 或 locale 进入内部导航；
-- 自动化请求通过访客统计接口污染累计人数。
+- 自动化请求污染访客统计。
 
 ## Protected post 流程
 
@@ -45,22 +45,13 @@ sequenceDiagram
 
 核心不变量：protected body 在授权前不存在于页面静态输出中。
 
-## TOTP 配置
+## TOTP 与签名密钥托管
 
-```env
-ACCESS_GRANT_SECRET=<long-random-string>
-TOTP_GROUPS_JSON={"friends-a":{"current":"REPLACE_ME","period":30,"digits":6,"window":1}}
-```
+`site.yaml` 声明 `resources.totp: true` 与 `secrets: ACCESS_GRANT_SECRET`：
 
-group 支持：
-
-- `current`：当前 secret；
-- `previous`：可选旧 secret 列表，用于轮换窗口；
-- `period`：可选时间步长；
-- `digits`：可选验证码位数；
-- `window`：可选前后时间窗口。
-
-Secret 必须只存在于服务端环境。不要写入内容仓库、客户端变量、日志、文档示例或截图。
+- Realm 不在环境变量或本地文件中保存 TOTP 密钥；`/api/protected-verify` 通过 `runtime.totp.verify(group, code)` 交由平台运行时网关完成校验。
+- 访问 Cookie 签名密钥 `ACCESS_GRANT_SECRET` 通过 `runtime.secrets.get('ACCESS_GRANT_SECRET')` 按需获取，严禁写入内容仓库、客户端变量、日志或文档示例。
+- 网关故障或密钥不可用时严格 fail-closed 返回 `503`，不签发 Cookie。
 
 ## 访问 Cookie
 
@@ -94,48 +85,24 @@ grant check 和 variant load 必须保留在 `blogPostState.ts` 的 invoked acto
 
 ## 限流
 
-`/api/protected-verify` 按客户端地址和文章分组计数，每组每分钟最多验证 5 次。
+`/api/protected-verify` 按客户端地址和文章分组计数，每组每分钟最多验证 5 次；`/api/hitokoto` 与 `/api/visitor-stats` 按客户端地址限流。
 
-使用本机 Valkey 时，在 `.env.local` 填写连接地址和开发环境专用的键前缀。
-
-```env
-REDIS_URL=redis://127.0.0.1:6379/2
-REDIS_KEY_PREFIX=realm:local:
-```
-
-未设置 `REDIS_URL` 时，Realm 使用进程内的固定窗口计数。Valkey 请求失败时，Realm 记录错误，并使用同一进程内的计数方式。
+限流统一调用 `runtime.rateLimit.check(bucket, limit, windowMs)`，由平台运行时网关在 Valkey 中原子执行并按槽位隔离键前缀。仅当本地开发未配置运行时网关抛出 `NotProvisionedError` 时退回进程内滑动窗口计数；网关返回运行时故障时 fail-closed 返回 `503`。
 
 ## 访客统计
 
-`POST /api/visitor-stats` 只在 production canonical host、同源浏览器请求和数据库配置完整时计数。统计单位是签名 HttpOnly Cookie 对应的匿名访客，不是页面请求量。
+访客计数统一由同域平台表层载体 `/_a/mark.svg` 与网关遥测完成。Realm 不直接连接 PostgreSQL，不写入任何访客 Cookie，`GET /api/visitor-stats` 仅通过 `runtime.telemetry.summary()` 读取叠加历史基线后的统计结果并返回 `private, no-store`。
 
-Cookie 属性：
-
-```text
-Path=/
-HttpOnly
-SameSite=Lax
-Max-Age=31536000
-Secure
-```
-
-数据库只保存 `VISITOR_STATS_SECRET` 派生的 HMAC visitor key。原始 Cookie ID、IP、User-Agent 和 `x-vercel-ja4-digest` 不进入数据库；JA4/IP 组合只用于短期限流键。Cookie 被清除、使用无痕窗口或更换设备时，统计结果可能产生新的近似访客。
-
-明显的 bot、crawler、headless browser、脚本客户端和跨站请求在应用层被排除。Vercel Bot Protection/WAF 属于额外的部署层控制，不改变应用层统计口径。
-
-数据库缺失或不可用时，接口失败只影响 About 中的访客数字，不阻断站点；系统不使用进程内计数伪造生产数据。
+本地开发未配置平台运行时网关时返回禁用态，不阻断页面展示；运行时网关异常时返回 `503`，不伪造生产计数。
 
 ## 客户端地址与可信代理
 
-- Vercel：`VERCEL=1` 时信任平台管理的 forwarding header。
-- 自托管：只有可信反向代理会覆盖来访者 header 时才设置 `TRUST_PROXY=1`。
-- 直接暴露：不要设置 `TRUST_PROXY`，否则攻击者可能伪造 IP key。
+- 平台受管运行时：检测到 `ARS_RUNTIME_SOCKET`、`ARS_RUNTIME_URL` 或 `ARS_STATE_DIR` 时，通过 `@arsvine/sdk/runtime` 的 `readRequestContext()` 读取受控反代覆写的 `X-Ars-Edge`、`X-Forwarded-For` 与 `X-Real-IP`。
+- 非受管环境：未检测到平台运行时环境变量时忽略来访者携带的转发头，限流键退回 `unknown`，防止调用方伪造 IP 绕过限流。
 
-## Content service protected read
+## 受保护内容代理
 
-生产 Realm 不向浏览器暴露 Content service token。访客 TOTP grant 只由 Realm 本地签名 Cookie 表示；服务端读取受保护正文时，使用 Auth client-credentials 取得带 `content:protected:read` scope、面向 `content.arsvine.com` resource 的短期 JWT。
-
-Content service 必须验证 JWT 签名/JWKS、issuer、audience/resource、有效期和 scope。匿名请求只能获得清理后的 metadata，公开 variant endpoint 对 protected post 返回 `PROTECTED_CONTENT`。
+生产 Realm 不向浏览器暴露 Content service token，也不在应用进程内直接持有 Auth 客户端密钥。服务端校验访客签名 Cookie 后，通过 `runtime.content.getVariant` 与 `runtime.content.streamAsset` 经 UDS 由平台运行时网关以槽位独立身份向同环境 Content 服务代理读取。
 
 ## 外链与 MDX 链接
 
@@ -157,7 +124,7 @@ MDX 链接使用专用规则：允许安全绝对 URL、`mailto:`、relative pat
 3. 错误 TOTP 触发结构化错误与限流。
 4. 正确 TOTP 设置 HttpOnly Cookie，随后正文可加载。
 5. 过期、错误 group 或篡改 Cookie 无效。
-6. Content service protected read、external redirect 和 dangerous link 均按边界验证。
+6. Content proxy、external redirect 和 dangerous link 均按边界验证。
 7. 生产 Cookie 包含 `Secure`。
 
 相关测试集中在：

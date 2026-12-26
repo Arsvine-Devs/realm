@@ -1,6 +1,6 @@
 # Current AI gotchas
 
-[AI workflow index](./INDEX.md) · [Human documentation catalog](../INDEX.md)
+[AI workflow index](./INDEX.md) | [Human documentation catalog](../INDEX.md)
 
 Only active constraints belong here. Historical reasons are omitted unless they change a current implementation decision.
 
@@ -9,7 +9,7 @@ Only active constraints belong here. Historical reasons are omitted unless they 
 - Protected post bodies stay out of static props/RSC and load only after a valid grant.
 - Grant checks and variant loads remain XState invoked actors with cancellation on article/locale changes.
 - Protected redirects accept only validated internal paths.
-- Realm runtime content uses the static Content origin from `config/site-config.mjs`; protected reads use the static Auth origin and `CONTENT_SERVICE_CLIENT_*` credentials server-side.
+- Realm runtime content, TOTP verification, rate limiting, secrets, telemetry, and catalog reads go exclusively through `@arsvine/sdk/runtime` (`src/shared/server/runtime.ts`); never import `pg`, `ioredis`, `dotenv`, or `node:fs` in `src/`.
 - External link variants use parsed URLs and hostnames, never substring matching.
 - TOTP, grant, rate-limit, and protected payload tests are security evidence and should not be replaced by styling tests.
 
@@ -31,8 +31,8 @@ Only active constraints belong here. Historical reasons are omitted unless they 
 
 ## Assets and dependencies
 
-- Media publication writes immutable files and Catalog versions before switching the private pointer.
-- `@react-three/fiber` and `cos-request` exact versions remain synchronized with their patches.
-- Fixed topology comes from `@arsvine/site-config` (synced from Platform `packages/`). Run `pnpm packages:check` after Platform site-config edits.
-- TypeScript stays on the 6.x line until `typescript-eslint` / `eslint-config-next` support TypeScript 7.
-- Generated `dist/`, `.next/`, COS workspace files, local env files, and generated API output are not source artifacts.
+- `pnpm assets:build` emits a zero-version CAS upload bundle (`dist/cas-bundle/{objects/,manifest.json}`) for Platform `webctl publish-manifest realm <env>`.
+- `@react-three/fiber` exact version remains synchronized with its timer compatibility patch in `pnpm-workspace.yaml`.
+- TypeScript stays on the 6.0.x line (`6.0.3`) until `eslint-config-next` and `typescript-eslint` support TypeScript 7.
+- Fixed topology, CAS helpers, and plugin build/gate tooling come from `@arsvine/sdk`, `@arsvine/web-kit`, and `@arsvine/config` pinned to immutable GitHub Release tarballs.
+- Generated `dist/`, `.next/`, local media workspaces, local env files, and generated API output are not source artifacts.

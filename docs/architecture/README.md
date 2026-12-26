@@ -34,4 +34,4 @@ Realm 单仓库实现细节由 [`human/ARCHITECTURE.md`](../human/ARCHITECTURE.m
 
 本目录不保存真实密钥、Token、Cookie、TOTP secret、数据库连接串、COS bucket 名称或私有对象路径。供应商信息只记录职责、调用方向、公开端点和必要的控制面边界。
 
-普通 npm/pnpm 依赖不列为外部供应商；只有承担托管运行时、存储、身份、CDN/DNS、外部 API 或状态页责任的服务才进入供应商文档。固定服务 origin 由 Realm `config/site-config.mjs` 和 Platform `@arsvine/site-config` 拥有，动态运行时输入见各仓库的配置文档。
+普通 npm/pnpm 依赖不列为外部供应商；只有承担托管运行时、存储、身份、CDN/DNS、外部 API 或状态页责任的服务才进入供应商文档。固定服务 origin 由 Realm `config/site-config.mjs` 和 Platform `@arsvine/sdk` 拥有，动态运行时输入见各仓库的配置文档。

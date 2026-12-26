@@ -188,6 +188,8 @@ describe('MainLayout adaptive performance gates', () => {
 
     const markWhileOpening = container.querySelector('footer img[src="/_a/mark.svg"]');
     expect(markWhileOpening).not.toBeNull();
+    expect(markWhileOpening?.getAttribute('alt')).toBe('Arsvine');
+    expect(markWhileOpening?.getAttribute('aria-hidden')).toBeNull();
 
     useAppMock.mockReturnValue(buildAppState({ mainVisible: true }));
     rerender(
@@ -198,6 +200,8 @@ describe('MainLayout adaptive performance gates', () => {
 
     const markWhenVisible = container.querySelector('footer img[src="/_a/mark.svg"]');
     expect(markWhenVisible).not.toBeNull();
+    expect(markWhenVisible?.getAttribute('alt')).toBe('Arsvine');
+    expect(markWhenVisible?.getAttribute('aria-hidden')).toBeNull();
   });
 
   it('keeps the route landmark readable and reachable during the opening sequence', () => {

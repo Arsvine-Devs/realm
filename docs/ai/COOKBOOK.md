@@ -1,6 +1,6 @@
 # AI cookbook
 
-[AI workflow index](./INDEX.md) · [Human documentation catalog](../INDEX.md)
+[AI workflow index](./INDEX.md) | [Human documentation catalog](../INDEX.md)
 
 ## Add or change a feature
 
@@ -24,8 +24,8 @@
 ## Change assets or publish Catalog
 
 - Load `$realm-assets-catalog`.
-- Prefer local legacy preparation and `assets:build` output inspection.
-- Use `assets:publish --dry-run` before any explicitly authorized remote write.
+- Build a zero-version CAS upload bundle locally with `pnpm assets:build` and inspect `dist/cas-bundle/manifest.json`.
+- Publish through Platform `webctl publish-manifest realm <env>` only after explicit authorization.
 
 ## Change tests or tooling
 

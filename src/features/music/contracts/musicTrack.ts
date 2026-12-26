@@ -1,7 +1,11 @@
-import { cdnOrigin } from '@/shared/config/site-endpoints';
-import { PUBLIC_MEDIA_PATH } from '@/shared/lib/media';
+import {
+  audioCatalogUrl as resolveAudioCatalogUrl,
+  parseAudioCatalog,
+  type AudioTrack,
+} from '@arsvine/sdk/media';
+import { coreOrigins, platformConfig } from '@arsvine/sdk/topology';
 
-export const audioCatalogUrl = `${cdnOrigin}${PUBLIC_MEDIA_PATH}/shared/audio.json`;
+export const audioCatalogUrl: string = resolveAudioCatalogUrl();
 
 const PLAYLIST_ORDER = [
   'dont-be-so-serious',
@@ -10,44 +14,27 @@ const PLAYLIST_ORDER = [
   'somniomancer-null-set',
   'vermilion',
   'adelphoclast',
-];
+] as const;
 
-export interface MusicTrack {
-  id: string;
-  title: string;
-  artist: string;
-  url: string;
+export type MusicTrack = AudioTrack;
+
+const ALLOWED_MEDIA_PREFIXES = [`${platformConfig.media.casPrefix}/`, '/media/'] as const;
+
+function isAllowedTrackUrl(rawUrl: string): boolean {
+  const parsed = new URL(rawUrl);
+  if (parsed.origin !== coreOrigins.cdn) return false;
+  return ALLOWED_MEDIA_PREFIXES.some((prefix) => parsed.pathname.startsWith(prefix));
 }
 
-export function readRealmPlaylist(catalog: unknown): MusicTrack[] {
-  if (
-    !catalog ||
-    typeof catalog !== 'object' ||
-    !('tracks' in catalog) ||
-    !Array.isArray(catalog.tracks)
-  ) {
-    throw new Error('Invalid shared audio catalog');
-  }
-
+export function readRealmPlaylist(raw: unknown): MusicTrack[] {
+  const catalog = parseAudioCatalog(raw);
   const tracks = new Map<string, MusicTrack>();
-  for (const item of catalog.tracks as unknown[]) {
-    if (!item || typeof item !== 'object') throw new Error('Invalid shared audio track');
-    const { id, title, artist, url } = item as Partial<MusicTrack>;
-    const source =
-      typeof url === 'string' && url.startsWith(`${cdnOrigin}${PUBLIC_MEDIA_PATH}/`)
-        ? new URL(url)
-        : null;
-    if (
-      typeof id !== 'string' ||
-      !id ||
-      typeof title !== 'string' ||
-      typeof artist !== 'string' ||
-      !source?.pathname.startsWith(`${PUBLIC_MEDIA_PATH}/`) ||
-      tracks.has(id)
-    ) {
+
+  for (const track of catalog.tracks) {
+    if (!isAllowedTrackUrl(track.url) || tracks.has(track.id)) {
       throw new Error('Invalid shared audio track');
     }
-    tracks.set(id, { id, title, artist, url: source.href });
+    tracks.set(track.id, track);
   }
 
   return PLAYLIST_ORDER.flatMap((id) => {

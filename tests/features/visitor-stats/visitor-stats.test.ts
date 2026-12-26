@@ -6,7 +6,6 @@ import visitorStatsHandler from '@/features/visitor-stats/server/visitorStats';
 import { setRuntimeClientForTest } from '@/shared/server/runtime';
 import { createFakeRuntimeClient, type FakeRuntimeSpies } from '../../shared/fakeRuntimeClient';
 
-const ORIGINAL_TRUST_PROXY = process.env.TRUST_PROXY;
 const ORIGINAL_RUNTIME_SOCKET = process.env.ARS_RUNTIME_SOCKET;
 const ORIGINAL_RUNTIME_URL = process.env.ARS_RUNTIME_URL;
 const ORIGINAL_STATE_DIR = process.env.ARS_STATE_DIR;
@@ -19,7 +18,6 @@ function restoreEnv(key: string, value: string | undefined) {
 let fakeRuntime: FakeRuntimeSpies;
 
 beforeEach(() => {
-  delete process.env.TRUST_PROXY;
   delete process.env.ARS_RUNTIME_SOCKET;
   delete process.env.ARS_RUNTIME_URL;
   delete process.env.ARS_STATE_DIR;
@@ -29,7 +27,6 @@ beforeEach(() => {
 
 afterEach(() => {
   setRuntimeClientForTest(null);
-  restoreEnv('TRUST_PROXY', ORIGINAL_TRUST_PROXY);
   restoreEnv('ARS_RUNTIME_SOCKET', ORIGINAL_RUNTIME_SOCKET);
   restoreEnv('ARS_RUNTIME_URL', ORIGINAL_RUNTIME_URL);
   restoreEnv('ARS_STATE_DIR', ORIGINAL_STATE_DIR);

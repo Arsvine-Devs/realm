@@ -1,4 +1,4 @@
-import { mkdir, readFile, stat, writeFile, copyFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
@@ -9,6 +9,16 @@ const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
 const MAX_DIMENSION = 30000;
 const MAX_OUTPUT_DIMENSION = 9999;
 const MAX_TOTAL_PIXELS = 250_000_000;
+
+const IMAGE_MIME_BY_EXT = {
+  avif: 'image/avif',
+  gif: 'image/gif',
+  jpeg: 'image/jpeg',
+  jpg: 'image/jpeg',
+  png: 'image/png',
+  svg: 'image/svg+xml',
+  webp: 'image/webp',
+};
 
 function shortHash(buffer) {
   return createHash('sha256').update(buffer).digest('hex').slice(0, 8);
@@ -43,7 +53,7 @@ function calculateConstrainedSize(width, height) {
   return { width: nextWidth, height: nextHeight };
 }
 
-export async function processImageFile(filePath, relativePath, outRoot, manifestEntries) {
+export async function processImageFile(filePath, relativePath) {
   const warnings = [];
   ensureFileNameRules(relativePath, warnings);
 
@@ -54,7 +64,9 @@ export async function processImageFile(filePath, relativePath, outRoot, manifest
   const height = metadata.height || 0;
   const totalPixels = width * height;
   const gifFrames = metadata.pages || 1;
-  const ext = path.extname(relativePath);
+  const rawExt = path.extname(relativePath).toLowerCase();
+  const ext = rawExt.replace(/^\./, '');
+  const mime = IMAGE_MIME_BY_EXT[ext] ?? 'application/octet-stream';
   const parsed = path.posix.parse(relativePath);
 
   let outputBuffer = inputBuffer;
@@ -62,7 +74,7 @@ export async function processImageFile(filePath, relativePath, outRoot, manifest
   const exceedsInputBytes = fileStats.size > MAX_IMAGE_BYTES;
   const exceedsDimensions = width > MAX_DIMENSION || height > MAX_DIMENSION;
   const exceedsTotalPixels = totalPixels > MAX_TOTAL_PIXELS;
-  const exceedsGifFrames = ext.toLowerCase() === '.gif' && gifFrames > 300;
+  const exceedsGifFrames = ext === 'gif' && gifFrames > 300;
 
   if (exceedsInputBytes) warnings.push('Source image exceeds 32MB EdgeOne input limit');
   if (exceedsDimensions) warnings.push('Source image exceeds 30000px EdgeOne input limit');
@@ -83,38 +95,18 @@ export async function processImageFile(filePath, relativePath, outRoot, manifest
   }
 
   const hash = shortHash(outputBuffer);
-  const outRelativePath = path.posix.join(parsed.dir, `${parsed.name}.${hash}${ext}`);
-  const outPath = path.join(outRoot, ...outRelativePath.split('/'));
-  await mkdir(path.dirname(outPath), { recursive: true });
-  await writeFile(outPath, outputBuffer);
-
-  manifestEntries.push({
-    originalLocalName: path.basename(filePath),
-    sourceLocalPath: toPosix(path.relative(process.cwd(), filePath)),
-    hash,
-    objectKey: outRelativePath,
-    width: metadata.width,
-    height: metadata.height,
-    size: outputBuffer.length,
-    type: 'image',
-    date: parsed.dir.split('/').slice(-3).join('-'),
-    processed,
-    warnings,
-  });
+  const outRelativePath = path.posix.join(parsed.dir, `${parsed.name}.${hash}${rawExt}`);
 
   return {
     sourceKey: toPosix(path.join('public-root', relativePath)),
     objectKey: outRelativePath,
+    buffer: outputBuffer,
+    ext,
+    mime,
     width: metadata.width,
     height: metadata.height,
     size: outputBuffer.length,
     warnings,
     processed,
   };
-}
-
-export async function copySharedAsset(filePath, relativePath, outRoot) {
-  const outPath = path.join(outRoot, ...relativePath.split('/'));
-  await mkdir(path.dirname(outPath), { recursive: true });
-  await copyFile(filePath, outPath);
 }

@@ -354,7 +354,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
       )}
 
       <footer className={styles.platformFooter} aria-label="Arsvine">
-        <ArsvineMark className={styles.platformMark} size={14} />
+        <ArsvineMark className={styles.platformMark} size={14} alt="Arsvine" />
       </footer>
     </div>
   );

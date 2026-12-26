@@ -21,7 +21,7 @@ export function splitFontStylesheets(css) {
   });
 }
 
-export async function writeFontStylesheets(css, directory) {
+async function writeFontStylesheets(css, directory) {
   const layers = splitFontStylesheets(css);
   await mkdir(directory, { recursive: true });
   for (const { filename, body } of layers) {

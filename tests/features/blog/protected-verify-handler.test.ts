@@ -8,8 +8,8 @@ import {
   type FakeRuntimeSpies,
 } from '@/../tests/shared/fakeRuntimeClient';
 
-const ORIGINAL_TRUST_PROXY = process.env.TRUST_PROXY;
 const ORIGINAL_ARS_RUNTIME_SOCKET = process.env.ARS_RUNTIME_SOCKET;
+const ORIGINAL_ARS_RUNTIME_URL = process.env.ARS_RUNTIME_URL;
 const ORIGINAL_ARS_STATE_DIR = process.env.ARS_STATE_DIR;
 const TEST_SECRET = 'protected-verify-test-secret';
 
@@ -26,8 +26,8 @@ function request(body: unknown, headers: Record<string, string> = {}) {
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   delete process.env.ARS_RUNTIME_SOCKET;
+  delete process.env.ARS_RUNTIME_URL;
   delete process.env.ARS_STATE_DIR;
-  process.env.TRUST_PROXY = '0';
 
   fakeRuntime = createFakeRuntimeClient({
     rateLimit: {
@@ -46,10 +46,10 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   setRuntimeClientForTest(null);
-  if (ORIGINAL_TRUST_PROXY === undefined) delete process.env.TRUST_PROXY;
-  else process.env.TRUST_PROXY = ORIGINAL_TRUST_PROXY;
   if (ORIGINAL_ARS_RUNTIME_SOCKET === undefined) delete process.env.ARS_RUNTIME_SOCKET;
   else process.env.ARS_RUNTIME_SOCKET = ORIGINAL_ARS_RUNTIME_SOCKET;
+  if (ORIGINAL_ARS_RUNTIME_URL === undefined) delete process.env.ARS_RUNTIME_URL;
+  else process.env.ARS_RUNTIME_URL = ORIGINAL_ARS_RUNTIME_URL;
   if (ORIGINAL_ARS_STATE_DIR === undefined) delete process.env.ARS_STATE_DIR;
   else process.env.ARS_STATE_DIR = ORIGINAL_ARS_STATE_DIR;
 });
@@ -75,8 +75,8 @@ describe('/api/protected-verify', () => {
     expect(await response.json()).toEqual({ ok: true, redirectTo: '/en/blog/private' });
   });
 
-  it('uses the trusted address when proxy trust is explicitly enabled', async () => {
-    process.env.TRUST_PROXY = '1';
+  it('uses the trusted address when Platform runtime proxy trust is active', async () => {
+    process.env.ARS_RUNTIME_SOCKET = '/run/arsvine-runtime/current/gateway.sock';
     await handler(
       request(
         { group: 'friends', token: '123456' },

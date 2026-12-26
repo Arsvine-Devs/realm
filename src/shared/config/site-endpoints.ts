@@ -14,4 +14,3 @@ function resolveSiteOrigin(id: string, fallback: string): string {
 export const realmOrigin: string = resolveSiteOrigin('realm', 'https://arsvine.com');
 export const authOrigin: string = coreOrigins.auth;
 export const contentOrigin: string = coreOrigins.content;
-export const cdnOrigin: string = coreOrigins.cdn;

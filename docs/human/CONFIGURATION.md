@@ -1,22 +1,36 @@
 # 环境变量配置
 
-[返回文档索引](../INDEX.md) · [运行与部署](OPERATIONS.md)
+[返回文档索引](../INDEX.md) | [运行与部署](OPERATIONS.md)
 
-生产配置由 VPS 注入。使用 [.env.example](../../.env.example) 查看字段，使用 [环境契约](../../config/env-contracts.json) 查数据格式和代码消费者。开发时可在 `.env.local` 配置本地服务。
+生产运行时能力由 Arsvine Platform 根据 [site.yaml](../../site.yaml) 自动配置，业务站不再手工填写数据库、Valkey、OAuth2 凭据、TOTP 配置或宿主机媒体路径。应用侧可配置项登记在 [环境契约](../../config/env-contracts.json) 与 [.env.example](../../.env.example)。
 
-| 用途                       | 变量                                                         |
-| -------------------------- | ------------------------------------------------------------ |
-| Next 进程端口              | `PORT`                                                       |
-| Content 私网请求           | `CONTENT_INTERNAL_ORIGIN`                                    |
-| Auth 私网令牌交换          | `AUTH_INTERNAL_ORIGIN`                                       |
-| 预览 OAuth 服务与 audience | `AUTH_ORIGIN`、`CONTENT_ORIGIN`                              |
-| 保护正文服务凭据           | `CONTENT_SERVICE_CLIENT_ID`、`CONTENT_SERVICE_CLIENT_SECRET` |
-| TOTP 授权                  | `ACCESS_GRANT_SECRET`、`TOTP_GROUPS_JSON`                    |
-| 访客统计                   | `DATABASE_URL`、`VISITOR_STATS_SECRET`                       |
-| Valkey 限流                | `REDIS_URL`、`REDIS_KEY_PREFIX`                              |
-| 媒体                       | `REALM_CATALOG_ROOT`、`REALM_CATALOG_POINTER`                |
-| 入口请求头                 | `TRUST_PROXY`                                                |
+## 平台自动注入变量
 
-生产默认站点地址来自 [站点契约](../../config/site-config.mjs)。Content 请求可从私网发送，授权令牌继续使用公开 Content audience。预览环境填写自己的 Auth、Content、数据库与 Valkey 绑定。仅在受控反向代理刷新客户端地址和国家码后设置 `TRUST_PROXY=1`。
+| 用途           | 变量                                    | 说明                                               |
+| -------------- | --------------------------------------- | -------------------------------------------------- |
+| 运行时网关传输 | `ARS_RUNTIME_SOCKET`、`ARS_RUNTIME_URL` | 生产为 UDS 套接字，本地网关调试为本机 loopback URL |
+| 站点状态与拓扑 | `ARS_STATE_DIR`、`ARS_WEB_ORIGINS`      | 平台分配的站点状态目录与已注册站点公开 origin 映射 |
 
-`pnpm envctl query --key CONTENT_SERVICE_CLIENT_ID` 查看字段用途。新增环境变量时更新契约及示例，再运行 `pnpm env:check`。
+当 `ARS_RUNTIME_SOCKET`、`ARS_RUNTIME_URL` 或 `ARS_STATE_DIR` 存在时，Realm 自动信任平台反代写入的 `X-Ars-Edge`、`X-Forwarded-For` 与 `X-Real-IP` 请求头；未注入平台运行时环境时默认不信任转发头。
+
+## 应用登记变量
+
+| 用途         | 变量                                                                                                           |
+| ------------ | -------------------------------------------------------------------------------------------------------------- |
+| 本地监听端口 | `PORT`                                                                                                         |
+| CSP 诊断模式 | `REALM_CSP_SCRIPT_REPORT_ONLY`                                                                                 |
+| 短帖压测开关 | `TWEETS_STRESS_TEST`、`TWEETS_STRESS_YEARS`、`TWEETS_STRESS_MONTHS_PER_YEAR`、`TWEETS_STRESS_TWEETS_PER_MONTH` |
+| 产物体积分析 | `ANALYZE`                                                                                                      |
+
+固定核心服务地址（Auth、Content、CDN、Console、API、Status）由 `@arsvine/sdk/topology` 与 [站点契约](../../config/site-config.mjs) 统一拥有。应用密钥 `ACCESS_GRANT_SECRET`、TOTP 分组、限流、遥测基线及私有 Catalog 均由平台运行时网关托管。
+
+使用 `pnpm envctl query --key PORT` 查看登记字段说明。新增应用环境变量时更新契约及示例，再运行 `pnpm env:check`。
+
+## 切换前配置核对
+
+生产切换前须先执行历史访客基线导入与 CAS 逻辑清单发布：
+
+1. 查询旧独立库：`SELECT total_visitors FROM arsvine_visitor_totals WHERE id = TRUE;`
+2. 导入平台基线：`webctl import-visitor-baseline realm production <count>`
+3. 发布 Realm CAS 清单：`webctl publish-manifest realm production /path/to/dist/cas-bundle/manifest.json`
+4. 部署 Realm 插件版本并下线独立 Realm PostgreSQL 数据库。

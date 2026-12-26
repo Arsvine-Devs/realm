@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { casUrl, fontsCatalogUrl, sharedFontUrl } from '@arsvine/sdk/media';
 import {
   avatar,
   buildManagedAssetUrl,
@@ -6,6 +7,7 @@ import {
   gallery,
   isManagedMediaKey,
   post,
+  resolveRawAssetUrl,
 } from '@/shared/lib/media';
 
 describe('media helpers', () => {
@@ -15,11 +17,24 @@ describe('media helpers', () => {
     expect(isManagedMediaKey('mayrain/images/post/demo.png')).toBe(false);
   });
 
-  it('uses actual public media paths and protects the namespace', () => {
+  it('builds canonical CDN media URLs and protects the namespace', () => {
     expect(buildManagedAssetUrl('realm/images/example picture.png')).toBe(
+      'https://cdn.arsvine.com/media/realm/images/example%20picture.png',
+    );
+    expect(buildManagedAssetUrl('realm/images/example picture.png', '/media')).toBe(
       '/media/realm/images/example%20picture.png',
     );
     expect(() => buildManagedAssetUrl('realm/../../api')).toThrow();
+  });
+
+  it('passes through immutable CAS URLs and resolves shared SDK media helpers', () => {
+    const immutable = casUrl('b'.repeat(64), 'webp');
+    expect(resolveRawAssetUrl({ url: immutable, alt: 'demo' })).toBe(immutable);
+    expect(resolveRawAssetUrl(immutable)).toBe(immutable);
+    expect(sharedFontUrl('dosis/dosis-300-normal-002.woff2')).toBe(
+      'https://cdn.arsvine.com/media/shared/fonts/dosis/dosis-300-normal-002.woff2',
+    );
+    expect(fontsCatalogUrl()).toBe('https://cdn.arsvine.com/media/shared/fonts.json');
   });
 
   it('keeps static-data helpers as stable catalog identities', () => {

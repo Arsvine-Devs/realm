@@ -3,8 +3,8 @@ import { NextRequest } from 'next/server';
 
 import { proxy } from '@/proxy';
 
-const ORIGINAL_TRUST_PROXY = process.env.TRUST_PROXY;
 const ORIGINAL_RUNTIME_SOCKET = process.env.ARS_RUNTIME_SOCKET;
+const ORIGINAL_RUNTIME_URL = process.env.ARS_RUNTIME_URL;
 const ORIGINAL_STATE_DIR = process.env.ARS_STATE_DIR;
 
 function restoreEnv(key: string, value: string | undefined) {
@@ -13,8 +13,8 @@ function restoreEnv(key: string, value: string | undefined) {
 }
 
 afterEach(() => {
-  restoreEnv('TRUST_PROXY', ORIGINAL_TRUST_PROXY);
   restoreEnv('ARS_RUNTIME_SOCKET', ORIGINAL_RUNTIME_SOCKET);
+  restoreEnv('ARS_RUNTIME_URL', ORIGINAL_RUNTIME_URL);
   restoreEnv('ARS_STATE_DIR', ORIGINAL_STATE_DIR);
 });
 
@@ -58,8 +58,8 @@ describe('proxy bare-path redirect', () => {
   });
 
   it('ignores spoofed X-Ars-Edge country when proxy is not trusted', () => {
-    delete process.env.TRUST_PROXY;
     delete process.env.ARS_RUNTIME_SOCKET;
+    delete process.env.ARS_RUNTIME_URL;
     delete process.env.ARS_STATE_DIR;
     const response = proxy(
       new NextRequest('https://arsvine.com/en', {
@@ -73,7 +73,7 @@ describe('proxy bare-path redirect', () => {
   });
 
   it('reads visitor country from X-Ars-Edge behind trusted proxy and falls back to cf-ipcountry on XX', () => {
-    process.env.TRUST_PROXY = '1';
+    process.env.ARS_RUNTIME_SOCKET = '/run/arsvine-runtime/current/gateway.sock';
     const eoResponse = proxy(
       new NextRequest('https://arsvine.com/en', {
         headers: {

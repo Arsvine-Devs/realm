@@ -1,15 +1,18 @@
 import { vi } from 'vitest';
 import {
   NotProvisionedError,
+  type CatalogPointer,
   type PlatformRuntimeClient,
   type PrivateAssetStreamResult,
   type RateLimitResult,
   type TelemetrySummary,
   type TotpVerifyResult,
 } from '@arsvine/sdk/runtime';
+import type { LogicalManifestEntry } from '@arsvine/sdk/media';
 
 type FakeRuntimeOverrides = {
   rateLimit?: Partial<PlatformRuntimeClient['rateLimit']>;
+  catalog?: Partial<PlatformRuntimeClient['catalog']>;
   content?: Partial<PlatformRuntimeClient['content']>;
   telemetry?: Partial<PlatformRuntimeClient['telemetry']>;
   secrets?: Partial<PlatformRuntimeClient['secrets']>;
@@ -20,6 +23,11 @@ export type FakeRuntimeSpies = {
   client: PlatformRuntimeClient;
   rateLimit: {
     check: ReturnType<typeof vi.fn<PlatformRuntimeClient['rateLimit']['check']>>;
+  };
+  catalog: {
+    pointer: ReturnType<typeof vi.fn<PlatformRuntimeClient['catalog']['pointer']>>;
+    entries: ReturnType<typeof vi.fn<PlatformRuntimeClient['catalog']['entries']>>;
+    readPrivate: ReturnType<typeof vi.fn<PlatformRuntimeClient['catalog']['readPrivate']>>;
   };
   content: {
     listPosts: ReturnType<typeof vi.fn<PlatformRuntimeClient['content']['listPosts']>>;
@@ -53,6 +61,25 @@ export function createFakeRuntimeClient(overrides: FakeRuntimeOverrides = {}): F
     overrides.rateLimit?.check ??
       (async (): Promise<RateLimitResult> => {
         throw new NotProvisionedError('rateLimit');
+      }),
+  );
+
+  const catalogPointer = vi.fn<PlatformRuntimeClient['catalog']['pointer']>(
+    overrides.catalog?.pointer ??
+      (async (): Promise<CatalogPointer> => {
+        throw new NotProvisionedError('catalog');
+      }),
+  );
+  const catalogEntries = vi.fn<PlatformRuntimeClient['catalog']['entries']>(
+    overrides.catalog?.entries ??
+      (async (): Promise<readonly LogicalManifestEntry[]> => {
+        throw new NotProvisionedError('catalog');
+      }),
+  );
+  const catalogReadPrivate = vi.fn<PlatformRuntimeClient['catalog']['readPrivate']>(
+    overrides.catalog?.readPrivate ??
+      (async (): Promise<PrivateAssetStreamResult> => {
+        throw new NotProvisionedError('catalog');
       }),
   );
 
@@ -109,9 +136,9 @@ export function createFakeRuntimeClient(overrides: FakeRuntimeOverrides = {}): F
       check: rateLimitCheck,
     },
     catalog: {
-      pointer: unprovisioned('catalog'),
-      entries: unprovisioned('catalog'),
-      readPrivate: unprovisioned('catalog'),
+      pointer: catalogPointer,
+      entries: catalogEntries,
+      readPrivate: catalogReadPrivate,
     },
     content: {
       listPosts,
@@ -141,6 +168,11 @@ export function createFakeRuntimeClient(overrides: FakeRuntimeOverrides = {}): F
   return {
     client,
     rateLimit: { check: rateLimitCheck },
+    catalog: {
+      pointer: catalogPointer,
+      entries: catalogEntries,
+      readPrivate: catalogReadPrivate,
+    },
     content: {
       listPosts,
       getPost,

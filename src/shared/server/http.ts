@@ -39,14 +39,12 @@ export function parseCookieHeader(rawCookie: string | null): Record<string, stri
 }
 
 export function isProxyTrusted(): boolean {
-  const configured = readEnv('TRUST_PROXY')?.toLowerCase();
-  if (configured) {
-    return configured === '1' || configured === 'true' || configured === 'yes';
-  }
-  // Never infer proxy trust from client-controllable HTTP headers. When TRUST_PROXY
-  // is unset, trust forwarded headers only under Platform-provisioned runtimes where
-  // Caddy overwrites X-Forwarded-For / X-Real-IP from the edge connecting IP.
-  return Boolean(readEnv('ARS_RUNTIME_SOCKET') || readEnv('ARS_STATE_DIR'));
+  // Never infer proxy trust from client-controllable HTTP headers. Trust forwarded
+  // headers only under Platform-provisioned runtimes where Caddy overwrites
+  // X-Forwarded-For / X-Real-IP / X-Ars-Edge from the edge connecting IP.
+  return Boolean(
+    readEnv('ARS_RUNTIME_SOCKET') || readEnv('ARS_RUNTIME_URL') || readEnv('ARS_STATE_DIR'),
+  );
 }
 
 export function getClientAddress(request: Request): string {

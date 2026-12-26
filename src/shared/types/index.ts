@@ -162,9 +162,10 @@ export interface SiteAssets {
 
 export interface SiteFonts {
   googleStylesheet: string;
-  criticalStylesheetKey: string;
-  extendedStylesheetKey: string;
-  firstPaintFontKey: string;
+  catalogUrl: string;
+  criticalStylesheetUrl: string;
+  extendedStylesheetUrl: string;
+  firstPaintFontUrl: string;
 }
 
 export interface SiteLocale {

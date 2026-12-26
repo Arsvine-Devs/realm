@@ -13,7 +13,6 @@ import LocaleClientProviders from '@/app/providers/LocaleClientProviders';
 import { htmlLangMap, resolveLocale, ROUTE_LOCALE_HEADER } from '@/shared/contracts/locale';
 import { siteConfig, getSiteUrl } from '@/shared/config/site';
 import { buildDocumentBootstrapScript } from '@/shared/lib/document-bootstrap';
-import { buildManagedAssetUrl, getPublicMediaBase } from '@/shared/lib/media';
 import { getStaticCatalogAssets } from '@/features/assets/server/catalog/catalog-provider';
 import {
   SHELL_DECORATION_PROPERTIES,
@@ -52,7 +51,6 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const requestHeaders = await headers();
   const locale = resolveLocale(requestHeaders.get(ROUTE_LOCALE_HEADER));
   const nonce = requestHeaders.get('x-arsvine-nonce') ?? undefined;
-  const mediaBase = getPublicMediaBase();
   const catalog = await getStaticCatalogAssets().catch(() => null);
   const assetUrls = Object.fromEntries(
     [
@@ -62,7 +60,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       ]),
     ].flatMap((key) => {
       const asset = catalog?.[key];
-      return asset ? [[key, buildManagedAssetUrl(asset.objectKey, mediaBase)]] : [];
+      return asset ? [[key, asset.url]] : [];
     }),
   );
   const assets = Object.fromEntries(
@@ -85,14 +83,14 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <head>
         <link rel="stylesheet" href={SURFACE_STYLE_HREF} />
         <link
-          href={buildManagedAssetUrl(siteConfig.fonts.firstPaintFontKey, mediaBase)}
+          href={siteConfig.fonts.firstPaintFontUrl}
           rel="preload"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"
         />
         <link
-          href={buildManagedAssetUrl(siteConfig.fonts.criticalStylesheetKey, mediaBase)}
+          href={siteConfig.fonts.criticalStylesheetUrl}
           rel="stylesheet"
           crossOrigin="anonymous"
           referrerPolicy="strict-origin-when-cross-origin"
@@ -100,9 +98,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <DocumentBootstrapScript script={buildDocumentBootstrapScript()} nonce={nonce} />
       </head>
       <body>
-        <DeferredFontStyles
-          href={buildManagedAssetUrl(siteConfig.fonts.extendedStylesheetKey, mediaBase)}
-        />
+        <DeferredFontStyles href={siteConfig.fonts.extendedStylesheetUrl} />
         <LocaleClientProviders assets={assets}>{children}</LocaleClientProviders>
       </body>
     </html>

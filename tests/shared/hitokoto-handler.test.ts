@@ -10,8 +10,9 @@ vi.mock('@/shared/lib/content/rate-limit', () => ({
 
 import handler from '@/shared/server/hitokotoHandler';
 
-const ORIGINAL_TRUST_PROXY = process.env.TRUST_PROXY;
-const ORIGINAL_VERCEL = process.env.VERCEL;
+const ORIGINAL_RUNTIME_SOCKET = process.env.ARS_RUNTIME_SOCKET;
+const ORIGINAL_RUNTIME_URL = process.env.ARS_RUNTIME_URL;
+const ORIGINAL_STATE_DIR = process.env.ARS_STATE_DIR;
 
 function request(headers: Record<string, string> = {}) {
   return new Request('https://arsvine.com/api/hitokoto', { headers });
@@ -19,15 +20,18 @@ function request(headers: Record<string, string> = {}) {
 
 beforeEach(() => {
   enforceRateLimitMock.mockReset().mockResolvedValue({ ok: true, remaining: 29, retryAfterMs: 0 });
-  delete process.env.VERCEL;
-  process.env.TRUST_PROXY = '1';
+  delete process.env.ARS_RUNTIME_URL;
+  delete process.env.ARS_STATE_DIR;
+  process.env.ARS_RUNTIME_SOCKET = '/run/arsvine-runtime/current/gateway.sock';
 });
 
 afterEach(() => {
-  if (ORIGINAL_TRUST_PROXY === undefined) delete process.env.TRUST_PROXY;
-  else process.env.TRUST_PROXY = ORIGINAL_TRUST_PROXY;
-  if (ORIGINAL_VERCEL === undefined) delete process.env.VERCEL;
-  else process.env.VERCEL = ORIGINAL_VERCEL;
+  if (ORIGINAL_RUNTIME_SOCKET === undefined) delete process.env.ARS_RUNTIME_SOCKET;
+  else process.env.ARS_RUNTIME_SOCKET = ORIGINAL_RUNTIME_SOCKET;
+  if (ORIGINAL_RUNTIME_URL === undefined) delete process.env.ARS_RUNTIME_URL;
+  else process.env.ARS_RUNTIME_URL = ORIGINAL_RUNTIME_URL;
+  if (ORIGINAL_STATE_DIR === undefined) delete process.env.ARS_STATE_DIR;
+  else process.env.ARS_STATE_DIR = ORIGINAL_STATE_DIR;
 });
 
 describe('/api/hitokoto', () => {
@@ -87,7 +91,9 @@ describe('/api/hitokoto', () => {
   });
 
   it('falls back to the unknown bucket when proxy trust is off', async () => {
-    process.env.TRUST_PROXY = '0';
+    delete process.env.ARS_RUNTIME_SOCKET;
+    delete process.env.ARS_RUNTIME_URL;
+    delete process.env.ARS_STATE_DIR;
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({ hitokoto: 'x' }),

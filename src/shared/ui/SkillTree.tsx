@@ -58,7 +58,11 @@ export default function SkillTree({ categories, expanded }: SkillTreeProps) {
     return () => clearInterval(timer);
   }, [activeSkill]);
 
-  let lineIdx = 0;
+  const branchOffsets = categories.reduce<number[]>((offsets, category, index) => {
+    const previous = index === 0 ? 0 : offsets[index - 1] + 1 + categories[index - 1].skills.length;
+    offsets.push(previous);
+    return offsets;
+  }, []);
 
   const treeClass = [s.skillTree, expanded ? s.expanded : '', isCollapsing ? s.collapsing : '']
     .filter(Boolean)
@@ -71,7 +75,7 @@ export default function SkillTree({ categories, expanded }: SkillTreeProps) {
           <div className={s.trunk}>
             {categories.map((cat, ci) => {
               const isLastBranch = ci === categories.length - 1;
-              const branchIdx = lineIdx++;
+              const branchIdx = branchOffsets[ci];
               return (
                 <div
                   key={cat.id}
@@ -95,7 +99,7 @@ export default function SkillTree({ categories, expanded }: SkillTreeProps) {
                     {cat.skills.map((skill, si) => {
                       const isLastLeaf = si === cat.skills.length - 1;
                       const isActive = activeId === skill.id;
-                      const leafIdx = lineIdx++;
+                      const leafIdx = branchIdx + 1 + si;
                       return (
                         <div
                           key={skill.id}
