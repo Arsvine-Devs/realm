@@ -161,4 +161,37 @@ describe('published Content client via @arsvine/sdk/runtime', () => {
       tweets: [],
     });
   });
+
+  it('rejects malformed tweet index and month payloads with 502 ContentServiceError', async () => {
+    fakeRuntime.content.listTweetMonths.mockResolvedValueOnce({});
+    await expect(fetchPublishedTweetIndex()).rejects.toMatchObject<Partial<ContentServiceError>>({
+      name: 'ContentServiceError',
+      status: 502,
+    });
+
+    fakeRuntime.content.listTweetMonths.mockResolvedValueOnce({ months: 'not-an-array' });
+    await expect(fetchPublishedTweetIndex()).rejects.toMatchObject<Partial<ContentServiceError>>({
+      name: 'ContentServiceError',
+      status: 502,
+    });
+
+    fakeRuntime.content.getTweetMonth.mockResolvedValueOnce({ month: '2026-07' });
+    await expect(fetchPublishedTweetMonth('2026-07')).rejects.toMatchObject<
+      Partial<ContentServiceError>
+    >({
+      name: 'ContentServiceError',
+      status: 502,
+    });
+
+    fakeRuntime.content.getTweetMonth.mockResolvedValueOnce({
+      month: '2026-07',
+      tweets: { bad: true },
+    });
+    await expect(fetchPublishedTweetMonth('2026-07')).rejects.toMatchObject<
+      Partial<ContentServiceError>
+    >({
+      name: 'ContentServiceError',
+      status: 502,
+    });
+  });
 });

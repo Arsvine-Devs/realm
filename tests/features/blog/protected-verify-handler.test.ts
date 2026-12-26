@@ -162,4 +162,27 @@ describe('/api/protected-verify', () => {
     expect(fakeRuntime.totp.verify).not.toHaveBeenCalled();
     expect(response.headers.get('Set-Cookie')).toBeNull();
   });
+
+  it('rejects invalid group names and overlong tokens with 400 before calling rateLimit or totp', async () => {
+    const invalidPayloads = [
+      { group: '../admin', token: '123456' },
+      { group: 'friends:extra', token: '123456' },
+      { group: '-friends', token: '123456' },
+      { group: 'a'.repeat(65), token: '123456' },
+      { group: 'friends', token: '1'.repeat(17) },
+    ];
+
+    for (const payload of invalidPayloads) {
+      const response = await handler(request(payload));
+      expect(response.status).toBe(400);
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+      expect(await response.json()).toMatchObject({
+        ok: false,
+        error: { code: 'VALIDATION_FAILED' },
+      });
+    }
+
+    expect(fakeRuntime.rateLimit.check).not.toHaveBeenCalled();
+    expect(fakeRuntime.totp.verify).not.toHaveBeenCalled();
+  });
 });

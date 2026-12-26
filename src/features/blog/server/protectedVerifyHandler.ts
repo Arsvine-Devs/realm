@@ -1,8 +1,10 @@
 import { createAccessGrantCookie } from '@/shared/lib/content/access-grant';
-import { normalizeNextPath } from '@/shared/lib/content/access-api';
+import { normalizeNextPath, SAFE_GROUP_PATTERN } from '@/shared/lib/content/access-api';
 import { enforceRateLimit } from '@/shared/lib/content/rate-limit';
 import { getClientAddress, jsonResponse, readJsonObject } from '@/shared/server/http';
 import { getRuntimeClient } from '@/shared/server/runtime';
+
+const MAX_TOTP_TOKEN_LENGTH = 16;
 
 export default async function handler(request: Request) {
   const body = await readJsonObject(request);
@@ -16,6 +18,16 @@ export default async function handler(request: Request) {
       {
         ok: false,
         error: { code: 'VALIDATION_FAILED', message: 'Missing group or token.' },
+      },
+      { status: 400, headers },
+    );
+  }
+
+  if (!SAFE_GROUP_PATTERN.test(group) || token.length > MAX_TOTP_TOKEN_LENGTH) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: { code: 'VALIDATION_FAILED', message: 'Invalid group or token.' },
       },
       { status: 400, headers },
     );

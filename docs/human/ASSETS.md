@@ -17,7 +17,7 @@ Realm 在运行时零 `node:fs`、零宿主机媒体盘挂载。每次请求经 
 
 ## 生成 CAS 上传包与发布
 
-媒体源工作区包含 `public-root/realm/images/`、`public-root/shared/fonts/` 和 `_meta/realm/`（含 `home.json`、`works.json`、`collections.json`、`links.json` 及可选 `static-asset-sources.json`）。元数据引用源文件，构建脚本生成不含 `version` 字段的逻辑清单与去重对象目录：
+媒体源工作区包含 `public-root/realm/images/`、`public-root/shared/fonts/` 和 `_meta/realm/`（含必填的 `home.json`、`works.json`、`collections.json`、`links.json` 与 `static-asset-sources.json`）。元数据引用源文件，构建脚本生成不含 `version` 字段的逻辑清单与去重对象目录：
 
 ```sh
 node scripts/fetch-google-fonts.mjs
@@ -29,7 +29,7 @@ pnpm assets:build --workspace /path/to/media-workspace --env production
 - 构建器先对 `public-root/shared/fonts/` 中受允许的字体文件（`.woff2`、`.woff`、`.ttf`、`.otf`）计算哈希并写入公开 CAS；
 - 随后拆分 `shared/fonts/google-fonts.css`，将全部相对 `url(...)` 重写为对应的不可变 `https://cdn.arsvine.com/cas/<sha256>.<ext>` 地址后再计算样式表哈希并写入公开 CAS，同时把 `fontsCriticalCss`、`fontsExtendedCss`、`fontsFirstPaint` 写入 `catalog/static-assets.json`；
 - 遍历时自动跳过点文件（如 `.gitignore`、`.DS_Store`）、`shared/fonts/manifest.json` 及既有 `shared/fonts/realm-fonts-*.css`，确保重复构建幂等；
-- `shared/fonts/` 下的非受支持文件、样式表中缺失或越界的 `url(...)` 引用以及任何重复 `logicalPath` 均会立即终止构建。
+- `shared/fonts/` 下的非受支持文件、样式表中缺失或越界的 `url(...)` 引用、缺失的 `_meta/realm/static-asset-sources.json` 以及任何重复 `logicalPath` 均会立即终止构建。
 
 构建产物位于 `dist/cas-bundle/`：
 

@@ -20,6 +20,8 @@ export type GrantCheckResponse =
 export type ProtectedVerifyResponse =
   { ok: true; redirectTo: string } | { ok: false; error: AccessApiError };
 
+export const SAFE_GROUP_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
 const INTERNAL_ORIGIN = 'https://realm.invalid';
 
 export function normalizeNextPath(value: unknown) {

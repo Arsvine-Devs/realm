@@ -51,7 +51,11 @@ export async function GET(
     if (asset.contentRange) {
       headers.set('Content-Range', asset.contentRange);
     }
-    return new Response(new Uint8Array(asset.body), { status: asset.status, headers });
+    const body =
+      asset.body.buffer instanceof ArrayBuffer
+        ? new Uint8Array(asset.body.buffer, asset.body.byteOffset, asset.body.byteLength)
+        : new Uint8Array(asset.body);
+    return new Response(body, { status: asset.status, headers });
   } catch (error) {
     if (
       error instanceof ContentServiceError &&

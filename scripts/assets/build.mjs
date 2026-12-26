@@ -160,24 +160,29 @@ async function main() {
   }
 
   const staticSourcesPath = path.join(metaRoot, 'static-asset-sources.json');
-  if (
-    await stat(staticSourcesPath)
-      .then(() => true)
-      .catch(() => false)
-  ) {
-    const staticSources = await loadMetaSection(metaRoot, 'static-asset-sources');
-    transformedSections['static-assets'] = replaceSourceFields(
-      {
-        assets: Object.fromEntries(
-          Object.entries(staticSources).map(([key, source]) => [key, { source }]),
-        ),
-      },
-      assetMap,
-      seenIds,
+  const hasStaticSources = await stat(staticSourcesPath)
+    .then((entry) => entry.isFile())
+    .catch(() => false);
+  if (!hasStaticSources) {
+    throw new Error(
+      `Missing required static asset manifest: ${toPosix(path.relative(workspaceRoot, staticSourcesPath))}. Create _meta/realm/static-asset-sources.json before running pnpm assets:build.`,
     );
   }
 
-  transformedSections['static-assets'] ??= { assets: {} };
+  const staticSources = await loadMetaSection(metaRoot, 'static-asset-sources');
+  if (!staticSources || typeof staticSources !== 'object' || Array.isArray(staticSources)) {
+    throw new Error('Invalid _meta/realm/static-asset-sources.json: expected a JSON object.');
+  }
+  transformedSections['static-assets'] = replaceSourceFields(
+    {
+      assets: Object.fromEntries(
+        Object.entries(staticSources).map(([key, source]) => [key, { source }]),
+      ),
+    },
+    assetMap,
+    seenIds,
+  );
+
   for (const [key, entry] of Object.entries(generatedStaticAssets)) {
     if (key in transformedSections['static-assets'].assets) {
       throw new Error(`Duplicate static asset key: ${key}`);

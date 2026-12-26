@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GET } from '@/app/api/post-asset/[slug]/[id]/route';
 import { createAccessGrant } from '@/shared/lib/content/access-grant';
@@ -37,6 +37,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   setRuntimeClientForTest(null);
 });
 
@@ -150,5 +151,40 @@ describe('protected post media', () => {
     expect(rejected416.headers.get('Cache-Control')).toBe('private, no-store');
     expect(rejected416.headers.get('Content-Security-Policy')).toBe("default-src 'none'; sandbox");
     expect(await rejected416.text()).toBe('');
+  });
+
+  it('returns a zero-copy Uint8Array view over a sliced asset buffer', async () => {
+    const token = await createAccessGrant('readers');
+    const slab = Buffer.from([99, 10, 20, 30, 40, 88]);
+    const slice = slab.subarray(1, 5);
+    fakeRuntime.content.streamAsset.mockResolvedValueOnce({
+      status: 200,
+      contentType: 'application/octet-stream',
+      body: slice,
+    });
+
+    const OriginalResponse = globalThis.Response;
+    let capturedBody: BodyInit | null | undefined;
+    class CapturingResponse extends OriginalResponse {
+      constructor(body?: BodyInit | null, init?: ResponseInit) {
+        super(body, init);
+        capturedBody = body;
+      }
+    }
+    vi.stubGlobal('Response', CapturingResponse);
+
+    const response = await GET(
+      new Request(path, { headers: { Cookie: `arsvine_post_access=${token}` } }),
+      context,
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Length')).toBe('4');
+    expect(capturedBody).toBeInstanceOf(Uint8Array);
+    const view = capturedBody as Uint8Array;
+    expect(view.buffer === slice.buffer).toBe(true);
+    expect(view.byteOffset).toBe(slice.byteOffset);
+    expect(view.byteLength).toBe(slice.byteLength);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([10, 20, 30, 40]));
   });
 });

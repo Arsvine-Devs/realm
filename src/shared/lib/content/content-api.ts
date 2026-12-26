@@ -129,7 +129,7 @@ export async function fetchProtectedAsset(
 export async function fetchPublishedTweetIndex(): Promise<{ months: ContentTweetIndexItem[] }> {
   try {
     const data = await getRuntimeClient().content.listTweetMonths();
-    if (!isRecord(data)) {
+    if (!isRecord(data) || !Array.isArray(data.months)) {
       throw new ContentServiceError('Published tweet index is invalid.', 502);
     }
     return data as unknown as { months: ContentTweetIndexItem[] };
@@ -143,7 +143,7 @@ export async function fetchPublishedTweetMonth(
 ): Promise<{ month: string; tweets: unknown[] }> {
   try {
     const data = await getRuntimeClient().content.getTweetMonth(month);
-    if (!isRecord(data)) {
+    if (!isRecord(data) || !Array.isArray(data.tweets)) {
       throw new ContentServiceError('Published tweet month is invalid.', 502);
     }
     return data as unknown as { month: string; tweets: unknown[] };

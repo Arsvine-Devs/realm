@@ -411,4 +411,22 @@ describe('assets build script (CAS bundle)', () => {
       await rm(tempRoot, { recursive: true, force: true });
     }
   });
+
+  it('fails loudly when required _meta/realm/static-asset-sources.json is missing', async () => {
+    const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'arsvine-assets-missing-static-'));
+    try {
+      const { workspaceRoot, distRoot } = await createMinimalWorkspace(tempRoot);
+      await rm(path.join(workspaceRoot, '_meta', 'realm', 'static-asset-sources.json'));
+
+      await expect(
+        execFileAsync(
+          process.execPath,
+          ['scripts/assets/build.mjs', '--workspace', workspaceRoot, '--dist', distRoot],
+          { cwd: process.cwd() },
+        ),
+      ).rejects.toThrow(/static-asset-sources\.json/i);
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true });
+    }
+  });
 });
