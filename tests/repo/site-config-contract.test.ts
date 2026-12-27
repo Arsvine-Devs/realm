@@ -19,7 +19,7 @@ describe('canonical @arsvine/sdk topology and plugin contract', () => {
     expect(platformConfig.surface.stylePath).toBe('/_a/theme.css');
   });
 
-  it('declares canonical zero-version site.yaml and pins @arsvine v0.0.1 packages', () => {
+  it('declares canonical zero-version site.yaml and pins @arsvine v0.0.2 packages', () => {
     const root = process.cwd();
     const siteYaml = readFileSync(path.join(root, 'site.yaml'), 'utf8');
     expect(siteYaml).not.toMatch(/^\s*version\s*:/m);
@@ -40,9 +40,9 @@ describe('canonical @arsvine/sdk topology and plugin contract', () => {
     expect(pkg.devDependencies?.['@types/pg']).toBeUndefined();
     expect(pkg.scripts?.['db:migrate']).toBeUndefined();
     expect(pkg.scripts?.['assets:publish']).toBeUndefined();
-    expect(pkg.dependencies?.['@arsvine/sdk']).toContain('arsvine-sdk-0.0.1.tgz');
-    expect(pkg.dependencies?.['@arsvine/web-kit']).toContain('arsvine-web-kit-0.0.1.tgz');
-    expect(pkg.devDependencies?.['@arsvine/config']).toContain('arsvine-config-0.0.1.tgz');
+    expect(pkg.dependencies?.['@arsvine/sdk']).toContain('arsvine-sdk-0.0.2.tgz');
+    expect(pkg.dependencies?.['@arsvine/web-kit']).toContain('arsvine-web-kit-0.0.2.tgz');
+    expect(pkg.devDependencies?.['@arsvine/config']).toContain('arsvine-config-0.0.2.tgz');
     expect(pkg.scripts?.check).toContain('pnpm site:validate');
     expect(pkg.scripts?.check).toContain('pnpm archgate');
 
