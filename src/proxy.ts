@@ -46,6 +46,15 @@ function resolveCountry(request: NextRequest): {
   return { country: cookie, overrideAction: 'none' };
 }
 
+function isHttpsRequest(request: NextRequest): boolean {
+  const forwardedProto = request.headers
+    .get('x-forwarded-proto')
+    ?.split(',')[0]
+    ?.trim()
+    .toLowerCase();
+  return request.nextUrl.protocol === 'https:' || forwardedProto === 'https';
+}
+
 function attachGeo(
   response: NextResponse,
   request: NextRequest,
@@ -53,15 +62,17 @@ function attachGeo(
   overrideAction: 'set' | 'clear' | 'none',
 ): NextResponse {
   const existingCookie = request.cookies.get(GEO_COOKIE)?.value ?? '';
+  const secure = isHttpsRequest(request);
   if (overrideAction === 'clear') {
     if (existingCookie) {
-      response.cookies.set(GEO_COOKIE, '', { path: '/', maxAge: 0, sameSite: 'lax' });
+      response.cookies.set(GEO_COOKIE, '', { path: '/', maxAge: 0, sameSite: 'lax', secure });
     }
   } else if (country && country !== existingCookie) {
     response.cookies.set(GEO_COOKIE, country, {
       path: '/',
       maxAge: GEO_COOKIE_MAX_AGE,
       sameSite: 'lax',
+      secure,
     });
   }
   return response;

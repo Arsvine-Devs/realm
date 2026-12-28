@@ -93,4 +93,32 @@ describe('proxy bare-path redirect', () => {
     );
     expect(fallbackResponse.cookies.get('GEO_COUNTRY')?.value).toBe('JP');
   });
+
+  it('marks GEO_COUNTRY Secure on HTTPS or x-forwarded-proto=https requests and omits it on plain HTTP', () => {
+    process.env.ARS_RUNTIME_SOCKET = '/run/arsvine-runtime/current/gateway.sock';
+    const httpsRes = proxy(
+      new NextRequest('https://arsvine.com/en', {
+        headers: { 'x-ars-edge': 'edge=cf;asn=13335;cc=CN;h=HTTP/2;vb=false;vbc=' },
+      }),
+    );
+    expect(httpsRes.headers.get('set-cookie')).toMatch(/GEO_COUNTRY=CN;.*Secure/i);
+
+    const forwardedHttpsRes = proxy(
+      new NextRequest('http://127.0.0.1:12008/en', {
+        headers: {
+          'x-forwarded-proto': 'https',
+          'x-ars-edge': 'edge=cf;asn=13335;cc=US;h=HTTP/2;vb=false;vbc=',
+        },
+      }),
+    );
+    expect(forwardedHttpsRes.headers.get('set-cookie')).toMatch(/GEO_COUNTRY=US;.*Secure/i);
+
+    const plainHttpRes = proxy(
+      new NextRequest('http://localhost:3000/en', {
+        headers: { 'x-ars-edge': 'edge=cf;asn=13335;cc=GB;h=HTTP/1.1;vb=false;vbc=' },
+      }),
+    );
+    expect(plainHttpRes.headers.get('set-cookie')).toContain('GEO_COUNTRY=GB');
+    expect(plainHttpRes.headers.get('set-cookie')).not.toMatch(/;\s*Secure\b/i);
+  });
 });
