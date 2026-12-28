@@ -18,7 +18,6 @@
 | 用途         | 变量                                                                                                           |
 | ------------ | -------------------------------------------------------------------------------------------------------------- |
 | 本地监听端口 | `PORT`                                                                                                         |
-| CSP 诊断模式 | `REALM_CSP_SCRIPT_REPORT_ONLY`                                                                                 |
 | 短帖压测开关 | `TWEETS_STRESS_TEST`、`TWEETS_STRESS_YEARS`、`TWEETS_STRESS_MONTHS_PER_YEAR`、`TWEETS_STRESS_TWEETS_PER_MONTH` |
 | 产物体积分析 | `ANALYZE`                                                                                                      |
 

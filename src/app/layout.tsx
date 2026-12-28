@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
 import type { CSSProperties, ReactNode } from 'react';
+import { platformConfig } from '@arsvine/sdk/topology';
 import { SURFACE_STYLE_HREF } from '@arsvine/web-kit/surface';
 
 import '@/app/styles/globals.scss';
@@ -50,7 +51,6 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const requestHeaders = await headers();
   const locale = resolveLocale(requestHeaders.get(ROUTE_LOCALE_HEADER));
-  const nonce = requestHeaders.get('x-arsvine-nonce') ?? undefined;
   const catalog = await getStaticCatalogAssets().catch(() => null);
   const fontUrls = resolveSiteFontUrls(catalog);
   const assetUrls = Object.fromEntries(
@@ -96,7 +96,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           crossOrigin="anonymous"
           referrerPolicy="strict-origin-when-cross-origin"
         />
-        <DocumentBootstrapScript script={buildDocumentBootstrapScript()} nonce={nonce} />
+        <DocumentBootstrapScript script={buildDocumentBootstrapScript()} />
+        <script
+          async
+          defer
+          src={`${platformConfig.media.origin}/sdk/beacon.js`}
+          crossOrigin="anonymous"
+        />
       </head>
       <body>
         <DeferredFontStyles href={fontUrls.extendedStylesheetUrl} />

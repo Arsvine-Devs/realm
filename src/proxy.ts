@@ -1,6 +1,5 @@
 // Next.js discovers this App Router convention file from src/.
 import { NextResponse, type NextRequest } from 'next/server';
-import { readEnv } from '@arsvine/sdk/env';
 import { readRequestContext } from '@arsvine/sdk/runtime';
 import { isProxyTrusted } from './shared/server/http';
 import { isLocale, type Locale } from './app/i18n/config';
@@ -87,19 +86,7 @@ export function proxy(request: NextRequest) {
     // 避免 SSG/ISR 共享缓存被首访客 country 污染。
     const headers = new Headers(request.headers);
     headers.set(ROUTE_LOCALE_HEADER, firstSegment);
-    headers.delete('x-arsvine-nonce');
-    let scriptPolicy: string | undefined;
-    if (readEnv('REALM_CSP_SCRIPT_REPORT_ONLY') === '1') {
-      const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
-      scriptPolicy = `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'report-sample'; worker-src 'self' blob:`;
-      headers.set('x-arsvine-nonce', nonce);
-      // Next uses the request policy to attach the nonce to its rendered scripts.
-      headers.set('Content-Security-Policy', scriptPolicy);
-    } else {
-      headers.delete('Content-Security-Policy');
-    }
     const response = NextResponse.next({ request: { headers } });
-    if (scriptPolicy) response.headers.set('Content-Security-Policy-Report-Only', scriptPolicy);
     return attachGeo(response, request, country, overrideAction);
   }
 

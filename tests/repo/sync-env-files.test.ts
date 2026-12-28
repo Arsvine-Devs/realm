@@ -29,7 +29,6 @@ describe('sync-env-files script', () => {
         'REALM_CATALOG_ROOT=/media-private',
         'REALM_CATALOG_POINTER=/media-private/realm/catalog/current.json',
         'ARSVINE_PUBLIC_MEDIA_ORIGIN=https://cdn.arsvine.com',
-        'REALM_CSP_SCRIPT_REPORT_ONLY=1',
         'ACCESS_GRANT_SECRET=retired-grant-secret',
         'TOTP_GROUPS_JSON=\'{"friends-a":{"current":"abc"}}\'',
         'REDIS_URL=redis://valkey:6379/2',
@@ -55,7 +54,7 @@ describe('sync-env-files script', () => {
     const exampleOutput = await readFile(examplePath, 'utf-8');
 
     expect(localOutput).toContain('PORT=4000');
-    expect(localOutput).toContain('REALM_CSP_SCRIPT_REPORT_ONLY=1');
+    expect(localOutput).not.toContain('REALM_CSP_SCRIPT_REPORT_ONLY=');
     expect(localOutput).not.toContain('NEXT_PUBLIC_SITE_URL=https://dev.arsvine.com');
     expect(localOutput).not.toContain('DATABASE_URL=');
     expect(localOutput).not.toContain('VISITOR_STATS_SECRET=');

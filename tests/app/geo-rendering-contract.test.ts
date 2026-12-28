@@ -21,7 +21,7 @@ describe('GEO and content rendering', () => {
 
     expect(rootLayout).not.toContain('cookies()');
     expect(rootLayout).toContain(
-      '<DocumentBootstrapScript script={buildDocumentBootstrapScript()} nonce={nonce} />',
+      '<DocumentBootstrapScript script={buildDocumentBootstrapScript()} />',
     );
     expect(rootLayout).not.toMatch(/<script\s+dangerouslySetInnerHTML/);
     expect(SURFACE_STYLE_HREF).toBe('/_a/theme.css');

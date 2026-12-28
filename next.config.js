@@ -8,7 +8,19 @@ const withNextIntl = createNextIntlPlugin('./src/app/i18n/request.ts');
 const securityHeaders = [
   {
     key: 'Content-Security-Policy',
-    value: "base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
+    value: [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' https://cdn.arsvine.com",
+      "style-src 'self' 'unsafe-inline' https://cdn.arsvine.com",
+      "img-src 'self' data: blob: https://cdn.arsvine.com https://avatars.fastly.steamstatic.com https://shared.fastly.steamstatic.com https://avatars.githubusercontent.com",
+      "media-src 'self' blob: https://cdn.arsvine.com",
+      "font-src 'self' data: https://cdn.arsvine.com",
+      "connect-src 'self' https://cdn.arsvine.com",
+      "worker-src 'self' blob:",
+      "base-uri 'self'",
+      "object-src 'none'",
+      "frame-ancestors 'none'",
+    ].join('; '),
   },
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
@@ -19,6 +31,7 @@ const securityHeaders = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   agentRules: true,
+  poweredByHeader: false,
   output: 'standalone',
   experimental: { isrFlushToDisk: false },
   cacheMaxMemorySize: 16 * 1024 * 1024,
