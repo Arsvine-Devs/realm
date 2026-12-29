@@ -64,7 +64,24 @@ describe('/api/protected-verify', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(fakeRuntime.rateLimit.check).toHaveBeenCalledWith('totp:unknown:friends', 5, 60_000);
+    expect(fakeRuntime.rateLimit.check).toHaveBeenNthCalledWith(
+      1,
+      'totp:ip:unknown:friends',
+      5,
+      60_000,
+    );
+    expect(fakeRuntime.rateLimit.check).toHaveBeenNthCalledWith(
+      2,
+      'totp:net:unknown:friends',
+      12,
+      60_000,
+    );
+    expect(fakeRuntime.rateLimit.check).toHaveBeenNthCalledWith(
+      3,
+      'totp:group:friends',
+      20,
+      300_000,
+    );
     expect(fakeRuntime.totp.verify).toHaveBeenCalledWith('friends', '123456');
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
 
@@ -84,11 +101,75 @@ describe('/api/protected-verify', () => {
       ),
     );
 
-    expect(fakeRuntime.rateLimit.check).toHaveBeenCalledWith(
-      'totp:203.0.113.25:friends',
+    expect(fakeRuntime.rateLimit.check).toHaveBeenNthCalledWith(
+      1,
+      'totp:ip:203.0.113.25:friends',
       5,
       60_000,
     );
+    expect(fakeRuntime.rateLimit.check).toHaveBeenNthCalledWith(
+      2,
+      'totp:net:203.0.113.0/24:friends',
+      12,
+      60_000,
+    );
+    expect(fakeRuntime.rateLimit.check).toHaveBeenNthCalledWith(
+      3,
+      'totp:group:friends',
+      20,
+      300_000,
+    );
+  });
+
+  it('buckets IPv6 and IPv4-mapped IPv6 addresses into /48 and /24 subnets and enforces subnet/group caps', async () => {
+    process.env.ARS_RUNTIME_SOCKET = '/run/arsvine-runtime/current/gateway.sock';
+    await handler(
+      request(
+        { group: 'friends', token: '123456' },
+        { 'X-Forwarded-For': '2001:db8:abcd:1234::9' },
+      ),
+    );
+    expect(fakeRuntime.rateLimit.check).toHaveBeenCalledWith(
+      'totp:net:2001:db8:abcd::/48:friends',
+      12,
+      60_000,
+    );
+
+    fakeRuntime.rateLimit.check.mockClear();
+    await handler(
+      request({ group: 'friends', token: '123456' }, { 'X-Forwarded-For': '::ffff:198.51.100.42' }),
+    );
+    expect(fakeRuntime.rateLimit.check).toHaveBeenCalledWith(
+      'totp:net:198.51.100.0/24:friends',
+      12,
+      60_000,
+    );
+
+    // Subnet limiter rejection stops before global group check and TOTP verify.
+    fakeRuntime.rateLimit.check.mockClear();
+    fakeRuntime.totp.verify.mockClear();
+    fakeRuntime.rateLimit.check
+      .mockResolvedValueOnce({ allowed: true, remaining: 4, resetAt: Date.now() + 60_000 })
+      .mockResolvedValueOnce({ allowed: false, remaining: 0, resetAt: Date.now() + 5_000 });
+    const subRes = await handler(
+      request({ group: 'friends', token: '123456' }, { 'X-Forwarded-For': '198.51.100.43' }),
+    );
+    expect(subRes.status).toBe(429);
+    expect(fakeRuntime.rateLimit.check).toHaveBeenCalledTimes(2);
+    expect(fakeRuntime.totp.verify).not.toHaveBeenCalled();
+
+    // Global group limiter rejection returns 429 across distinct subnets.
+    fakeRuntime.rateLimit.check.mockClear();
+    fakeRuntime.rateLimit.check
+      .mockResolvedValueOnce({ allowed: true, remaining: 4, resetAt: Date.now() + 60_000 })
+      .mockResolvedValueOnce({ allowed: true, remaining: 11, resetAt: Date.now() + 60_000 })
+      .mockResolvedValueOnce({ allowed: false, remaining: 0, resetAt: Date.now() + 10_000 });
+    const grpRes = await handler(
+      request({ group: 'friends', token: '123456' }, { 'X-Forwarded-For': '203.0.113.99' }),
+    );
+    expect(grpRes.status).toBe(429);
+    expect(fakeRuntime.rateLimit.check).toHaveBeenCalledTimes(3);
+    expect(fakeRuntime.totp.verify).not.toHaveBeenCalled();
   });
 
   it('returns 429 with Retry-After when the limiter rejects an attempt', async () => {

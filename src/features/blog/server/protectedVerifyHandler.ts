@@ -6,6 +6,42 @@ import { getRuntimeClient } from '@/shared/server/runtime';
 
 const MAX_TOTP_TOKEN_LENGTH = 16;
 
+function expandIPv6Groups(raw: string): number[] | null {
+  const halves = raw.split('::');
+  if (halves.length > 2) return null;
+  const parsePart = (part: string) => {
+    if (!part) return [] as number[];
+    const items = part.split(':');
+    const out: number[] = [];
+    for (const item of items) {
+      if (!/^[0-9a-f]{1,4}$/i.test(item)) return null;
+      out.push(Number.parseInt(item, 16));
+    }
+    return out;
+  };
+  const left = parsePart(halves[0] ?? '');
+  const right = halves.length === 2 ? parsePart(halves[1] ?? '') : [];
+  if (!left || !right) return null;
+  if (halves.length === 1) return left.length === 8 ? left : null;
+  const missing = 8 - left.length - right.length;
+  if (missing < 1) return null;
+  return [...left, ...new Array<number>(missing).fill(0), ...right];
+}
+
+function getSubnetBucket(rawIp: string): string {
+  const ip = rawIp.trim().toLowerCase();
+  if (!ip || ip === 'unknown') return 'unknown';
+  const mappedPrefix = '::ffff:';
+  const v4Candidate = ip.startsWith(mappedPrefix) ? ip.slice(mappedPrefix.length) : ip;
+  const v4Parts = v4Candidate.split('.');
+  if (v4Parts.length === 4 && v4Parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255)) {
+    return `${v4Parts[0]}.${v4Parts[1]}.${v4Parts[2]}.0/24`;
+  }
+  const groups = expandIPv6Groups(ip);
+  if (!groups) return 'unknown';
+  return `${groups[0]!.toString(16)}:${groups[1]!.toString(16)}:${groups[2]!.toString(16)}::/48`;
+}
+
 export default async function handler(request: Request) {
   const body = await readJsonObject(request);
   const group = typeof body.group === 'string' ? body.group.trim() : '';
@@ -33,9 +69,25 @@ export default async function handler(request: Request) {
     );
   }
 
-  let limiter: Awaited<ReturnType<typeof enforceRateLimit>>;
+  const ip = getClientAddress(request);
+  const subnet = getSubnetBucket(ip);
+  const buckets = [
+    { key: `totp:ip:${ip}:${group}`, limit: 5, windowMs: 60_000 },
+    { key: `totp:net:${subnet}:${group}`, limit: 12, windowMs: 60_000 },
+    { key: `totp:group:${group}`, limit: 20, windowMs: 300_000 },
+  ];
+
+  let blocked = false;
+  let blockedRetryAfterMs = 0;
   try {
-    limiter = await enforceRateLimit(`totp:${getClientAddress(request)}:${group}`, 5, 60_000);
+    for (const bucket of buckets) {
+      const limiter = await enforceRateLimit(bucket.key, bucket.limit, bucket.windowMs);
+      if (!limiter.ok) {
+        blocked = true;
+        blockedRetryAfterMs = Math.max(0, limiter.retryAfterMs);
+        break;
+      }
+    }
   } catch (error) {
     console.error('[protected-verify] rate limit check failed:', error);
     return jsonResponse(
@@ -47,7 +99,7 @@ export default async function handler(request: Request) {
     );
   }
 
-  if (!limiter.ok) {
+  if (blocked) {
     return jsonResponse(
       {
         ok: false,
@@ -57,7 +109,7 @@ export default async function handler(request: Request) {
         status: 429,
         headers: {
           ...headers,
-          'Retry-After': String(Math.max(1, Math.ceil(limiter.retryAfterMs / 1000))),
+          'Retry-After': String(Math.max(1, Math.ceil(blockedRetryAfterMs / 1000))),
         },
       },
     );
