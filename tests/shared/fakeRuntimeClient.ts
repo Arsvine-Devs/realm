@@ -152,6 +152,10 @@ export function createFakeRuntimeClient(overrides: FakeRuntimeOverrides = {}): F
       record: telemetryRecord,
       summary: telemetrySummary,
     },
+    risk: {
+      emit: unprovisioned('risk'),
+      evaluate: unprovisioned('risk'),
+    },
     db: {
       query: unprovisioned('db'),
       batch: unprovisioned('db'),

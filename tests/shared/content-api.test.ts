@@ -78,7 +78,9 @@ describe('published Content client via @arsvine/sdk/runtime', () => {
     await expect(
       fetchPublishedPostVariant('private-post', 'zh-CN', { accessGroup: 'friends' }),
     ).resolves.toMatchObject({ bodyMarkdown: '# private' });
-    expect(fakeRuntime.content.getVariant).toHaveBeenCalledWith('private-post', 'zh-CN');
+    expect(fakeRuntime.content.getVariant).toHaveBeenCalledWith('private-post', 'zh-CN', {
+      accessGroup: 'friends',
+    });
     expect(fetchSpy).not.toHaveBeenCalled();
 
     fakeRuntime.content.getVariant.mockResolvedValueOnce({
@@ -118,6 +120,7 @@ describe('published Content client via @arsvine/sdk/runtime', () => {
     });
 
     const asset = await fetchProtectedAsset('private-post', 'asset-1', {
+      accessGroup: 'friends',
       range: 'bytes=0-2',
       signal: controller.signal,
     });
@@ -125,6 +128,7 @@ describe('published Content client via @arsvine/sdk/runtime', () => {
       'private-post',
       'asset-1',
       'bytes=0-2',
+      { accessGroup: 'friends' },
     );
     expect(asset.status).toBe(206);
     expect(asset.contentRange).toBe('bytes 0-2/21');

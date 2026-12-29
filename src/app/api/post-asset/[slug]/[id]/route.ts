@@ -34,6 +34,7 @@ export async function GET(
     }
 
     const asset = await fetchProtectedAsset(slug, id, {
+      accessGroup: group,
       range: request.headers.get('range'),
       signal: request.signal,
     });

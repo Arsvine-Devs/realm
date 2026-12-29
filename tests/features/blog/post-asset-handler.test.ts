@@ -87,7 +87,9 @@ describe('protected post media', () => {
       new Request(path, { headers: { Cookie: `arsvine_post_access=${token}` } }),
       context,
     );
-    expect(fakeRuntime.content.streamAsset).toHaveBeenCalledWith(slug, id, undefined);
+    expect(fakeRuntime.content.streamAsset).toHaveBeenCalledWith(slug, id, undefined, {
+      accessGroup: 'readers',
+    });
     expect(response.status).toBe(200);
     expect(response.headers.get('Content-Type')).toBe('image/webp');
     expect(response.headers.get('Content-Length')).toBe('4');
@@ -109,7 +111,9 @@ describe('protected post media', () => {
       headers: { Range: 'bytes=0-2', Cookie: `arsvine_post_access=${token}` },
     });
     const response = await GET(request, context);
-    expect(fakeRuntime.content.streamAsset).toHaveBeenCalledWith(slug, id, 'bytes=0-2');
+    expect(fakeRuntime.content.streamAsset).toHaveBeenCalledWith(slug, id, 'bytes=0-2', {
+      accessGroup: 'readers',
+    });
     expect(response.status).toBe(206);
     expect(response.headers.get('Content-Type')).toBe('image/png');
     expect(response.headers.get('Content-Range')).toBe('bytes 0-2/21');

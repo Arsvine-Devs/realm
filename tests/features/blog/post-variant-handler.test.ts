@@ -83,7 +83,9 @@ describe('/api/post-variant', () => {
     const response = await handler(createRequest(`arsvine_post_access=${token}`));
 
     expect(response.status).toBe(200);
-    expect(fakeRuntime.content.getVariant).toHaveBeenCalledWith('protected-post', 'zh-CN');
+    expect(fakeRuntime.content.getVariant).toHaveBeenCalledWith('protected-post', 'zh-CN', {
+      accessGroup: 'family',
+    });
     expect(await response.json()).toMatchObject({
       ok: true,
       bodyDocument: { markdown: '# secret', assets: {} },

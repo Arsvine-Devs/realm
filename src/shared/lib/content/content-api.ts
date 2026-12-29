@@ -91,7 +91,11 @@ export async function fetchPublishedPostVariant(
   options: { accessGroup?: string } = {},
 ): Promise<PublishedPostVariant> {
   try {
-    const data = await getRuntimeClient().content.getVariant(slug, locale);
+    const data = await getRuntimeClient().content.getVariant(
+      slug,
+      locale,
+      options.accessGroup ? { accessGroup: options.accessGroup } : undefined,
+    );
     const candidate = isRecord(data) && isRecord(data.variant) ? data.variant : data;
     if (
       !isRecord(candidate) ||
@@ -116,11 +120,16 @@ export async function fetchPublishedPostVariant(
 export async function fetchProtectedAsset(
   slug: string,
   id: string,
-  options: { range?: string | null; signal?: AbortSignal } = {},
+  options: { accessGroup?: string; range?: string | null; signal?: AbortSignal } = {},
 ): Promise<PrivateAssetStreamResult> {
   options.signal?.throwIfAborted();
   try {
-    return await getRuntimeClient().content.streamAsset(slug, id, options.range ?? undefined);
+    return await getRuntimeClient().content.streamAsset(
+      slug,
+      id,
+      options.range ?? undefined,
+      options.accessGroup ? { accessGroup: options.accessGroup } : undefined,
+    );
   } catch (error) {
     throw toContentServiceError(error);
   }
