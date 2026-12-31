@@ -191,7 +191,7 @@ overrides:
   qs: 6.16.0
   sharp: 0.35.6
   three-mesh-bvh: ^0.8.3
-  ws@7: 7.5.15
+  ws@7: 7.5.16
 
 patchedDependencies:
   '@react-three/fiber@9.8.2': faa811525659519ef9630db3149c7b12349c57d6745565680785fcaaf182da1c
@@ -3862,8 +3862,8 @@ packages:
     resolution: {integrity: sha512-BN22B5eaMMI9UMtjrGd5g5eCYPpCPDUy0FJXbYsaT5zYxjFOckS53SQDE3pWkVoWpHXVb3BrYcEN4Twa55B5cA==}
     engines: {node: '>=0.10.0'}
 
-  ws@7.5.15:
-    resolution: {integrity: sha512-BJnqpJuX9+Jc4vWQXoqKT7rjr5k5kc6PfFjtc8MeMgZGRaEBVcMwOpXqh5JIfSnm27PDlllxHggyUvB8CSMM1g==}
+  ws@7.5.16:
+    resolution: {integrity: sha512-8CbXTtQSYrAg8TnuSFQ6ZDRN/hNd5hgzFIaB5M+qintUkMQdDJZ0tfKFUP7J4ZMpv4QKhSohzr+DJvxOJx75PQ==}
     engines: {node: '>=8.3.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -7642,7 +7642,7 @@ snapshots:
       opener: 1.5.2
       picocolors: 1.1.1
       sirv: 2.0.4
-      ws: 7.5.15
+      ws: 7.5.16
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -7706,7 +7706,7 @@ snapshots:
 
   word-wrap@1.2.5: {}
 
-  ws@7.5.15: {}
+  ws@7.5.16: {}
 
   xml-name-validator@5.0.0: {}
 
