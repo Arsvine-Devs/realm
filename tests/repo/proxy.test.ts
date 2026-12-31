@@ -14,7 +14,7 @@ describe('shouldBypassLocaleProxy', () => {
     expect(shouldBypassLocaleProxy('/api/hitokoto')).toBe(true);
     expect(shouldBypassLocaleProxy('/_a/mark.svg')).toBe(true);
     expect(shouldBypassLocaleProxy('/_a/theme.css')).toBe(true);
-    expect(shouldBypassLocaleProxy('/_a/pulse')).toBe(true);
+    expect(shouldBypassLocaleProxy('/_a/challenge')).toBe(true);
     expect(shouldBypassLocaleProxy('/_a/dl/maasp/file')).toBe(true);
     expect(shouldBypassLocaleProxy('/_next/static/chunks/foo.js')).toBe(true);
     expect(shouldBypassLocaleProxy('/_vercel/insights/script.js')).toBe(true);

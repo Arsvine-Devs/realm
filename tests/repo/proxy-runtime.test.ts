@@ -44,9 +44,9 @@ describe('proxy bare-path redirect', () => {
   });
 
   it('bypasses /_a/* platform carriers without issuing a locale redirect', () => {
-    const pulse = proxy(new NextRequest('https://arsvine.com/_a/pulse'));
-    expect(pulse.status).toBe(200);
-    expect(pulse.headers.get('Location')).toBeNull();
+    const challenge = proxy(new NextRequest('https://arsvine.com/_a/challenge'));
+    expect(challenge.status).toBe(200);
+    expect(challenge.headers.get('Location')).toBeNull();
 
     const mark = proxy(new NextRequest('https://arsvine.com/_a/mark.svg'));
     expect(mark.status).toBe(200);

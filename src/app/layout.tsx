@@ -100,7 +100,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <script
           async
           defer
-          src={`${platformConfig.media.origin}/sdk/beacon.js`}
+          src={`${platformConfig.media.origin}/sdk/r.js`}
           crossOrigin="anonymous"
         />
       </head>
