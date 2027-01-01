@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import HomePage from '@/features/hud/ui/HomePage';
+import { JsonLd } from '@/app/JsonLd';
 import type { Locale } from '@/app/i18n/config';
 import { loadMessages } from '@/app/i18n/data';
 import { localizedMetadata } from '@/app/metadata';
+import { websiteJsonLd } from '@/app/structured-data';
 
 export async function generateMetadata({
   params,
@@ -20,5 +22,10 @@ export async function generateMetadata({
 
 export default async function Home({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = await params;
-  return <HomePage locale={locale} />;
+  return (
+    <>
+      <JsonLd data={websiteJsonLd(locale)} />
+      <HomePage locale={locale} />
+    </>
+  );
 }

@@ -2,6 +2,7 @@
 
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { JsonLd } from '@/app/JsonLd';
 import BlogPostPage from '@/features/blog/ui/blog/BlogPostPage';
 import {
   getAllPostsForLocale,
@@ -14,6 +15,7 @@ import {
 } from '@/features/blog/server/blog';
 import type { Locale } from '@/app/i18n/config';
 import { localizedMetadata } from '@/app/metadata';
+import { blogPostingJsonLd } from '@/app/structured-data';
 import { ContentServiceError } from '@/shared/lib/content/content-api';
 
 export const dynamic = 'force-dynamic';
@@ -80,19 +82,22 @@ export default async function BlogPost({
     }
     const post = await getPostBySlugAndLocale(slug, locale);
     return (
-      <BlogPostPage
-        locale={locale}
-        meta={post.meta}
-        bodyDocument={{ markdown: post.content, assets: post.assets }}
-        allPosts={allPosts}
-        translationStatus={post.translationStatus}
-        actualLocale={post.actualLocale}
-        actualContentLocale={post.actualContentLocale}
-        availableContentLocales={availableContentLocales}
-        contentVariants={{}}
-        access={access}
-        isProtected={false}
-      />
+      <>
+        <JsonLd data={blogPostingJsonLd(locale, slug, post.meta)} />
+        <BlogPostPage
+          locale={locale}
+          meta={post.meta}
+          bodyDocument={{ markdown: post.content, assets: post.assets }}
+          allPosts={allPosts}
+          translationStatus={post.translationStatus}
+          actualLocale={post.actualLocale}
+          actualContentLocale={post.actualContentLocale}
+          availableContentLocales={availableContentLocales}
+          contentVariants={{}}
+          access={access}
+          isProtected={false}
+        />
+      </>
     );
   } catch (error) {
     if (error instanceof ContentServiceError && error.status === 404) notFound();
